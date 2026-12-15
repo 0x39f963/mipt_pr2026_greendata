@@ -1,0 +1,163 @@
+"""Сборка находок разных детекторов в непересекающийся ответ и перенос на страницу."""
+
+from __future__ import annotations
+
+import sys
+from bisect import bisect_right
+from typing import Iterable, Sequence
+
+from pii.contracts import Box, Detector, Page, Span
+from pii.rules.cells import candidates
+from pii.rules.scope import contextualize, extend_address, without_captions
+
+
+# Уверенности правил и моделей несопоставимы, поэтому сначала сравнивается основание находки.
+# source детектора: "label:..." подпись рядом, "check:..." контрольная сумма, "format:..." форма,
+# "model:..." модель. Неизвестное основание приравнено к модели.
+SOURCE_WEIGHT = {"label": 4.0, "check": 3.0, "format": 2.0, "model": 1.0}
+
+# Внешнее значение, внутри которого другие типы отдельно не размечаются.
+CONTAINERS = {
+    "URL": None,  # None: любой тип
+    "EMAIL": None,
+    "COOKIE": None,
+    "ПАСПОРТ_КЕМ_ВЫДАН": {"ГОРОД", "МЕСТОПОЛОЖЕНИЕ", "СТРАНА", "УЛИЦА", "ОРГАНИЗАЦИЯ"},
+    "МЕСТО_РОЖДЕНИЯ": {"ГОРОД", "МЕСТОПОЛОЖЕНИЕ", "СТРАНА"},
+    "ОРГАНИЗАЦИЯ": {"ФАМИЛИЯ", "ИМЯ", "ОТЧЕСТВО", "ГОРОД", "МЕСТОПОЛОЖЕНИЕ", "СТРАНА", "ОТРАСЛЬ"},
+    "БАНК": {"ФАМИЛИЯ", "ИМЯ", "ОТЧЕСТВО", "ГОРОД", "МЕСТОПОЛОЖЕНИЕ", "СТРАНА", "ОРГАНИЗАЦИЯ", "ОТРАСЛЬ"},
+}
+
+
+def weight(s: Span) -> float:
+    return SOURCE_WEIGHT.get(s.source.split(":", 1)[0], 1.0) + s.confidence
+
+
+def _inside(s: Span, o: Span) -> bool:
+    """Находка s отдельно не размечается, пока внешняя находка o остается в ответе."""
+    if o.type not in CONTAINERS or not (o.start <= s.start and s.end <= o.end):
+        return False
+    if (o.start, o.end) == (s.start, s.end):
+        return o.type == "EMAIL" and s.type == "ЛОГИН"  # почта в поле логина это почта
+    inner = CONTAINERS[o.type]
+    return inner is None or s.type in inner
+
+
+def resolve(spans: Iterable[Span]) -> list[Span]:
+    """Непересекающийся набор с наибольшим суммарным весом.
+
+    Две уверенные соседние находки важнее одной слабой, которая накрывает обе.
+    """
+    unique = sorted(set(spans), key=lambda s: (s.end, s.start, s.type, s.source, s.confidence))
+    outer = [s for s in unique if s.type in CONTAINERS]
+    while True:
+        visible = [s for s in unique if not any(_inside(s, o) for o in outer)]
+        chosen = _best_set(visible)
+        # Убираем только проигравших участников этого раунда. Вложенная
+        # организация получит собственный шанс, если внешний банк не выбран.
+        lost = set(outer).intersection(visible).difference(chosen)
+        if not lost:
+            return chosen
+        outer = [o for o in outer if o not in lost]
+
+
+def _best_set(items: Sequence[Span]) -> list[Span]:
+    """Взвешенный выбор интервалов, items упорядочены по концу."""
+    ends = [s.end for s in items]
+    best = [0.0]  # лучший вес для первых i находок
+    take: list[int | None] = []
+    for i, s in enumerate(items):
+        # best[j] учитывает только отрезки, закончившиеся до начала s. Соседние границы могут совпасть.
+        j = bisect_right(ends, s.start, 0, i)
+        with_s = best[j] + weight(s)
+        if with_s > best[i]:
+            best.append(with_s)
+            take.append(j)
+        else:
+            best.append(best[i])
+            take.append(None)
+    out, i = [], len(items)
+    while i > 0:
+        j = take[i - 1]
+        if j is None:
+            i -= 1
+        else:
+            out.append(items[i - 1])
+            i = j
+    # Восстанавливаем решение от конца текста, возвращаем находки в порядке чтения.
+    return out[::-1]
+
+
+def _safe(d: Detector, texts: Sequence[str]) -> list[list[Span]]:
+    """Сбой детектора на одном тексте не должен лишать ответа остальные."""
+    many = getattr(d, "detect_many", None)
+    if many:
+        try:
+            batches = list(many(list(texts)))
+            if len(batches) != len(texts):
+                raise ValueError("число ответов не совпало с размером пакета")
+            return batches
+        except Exception as e:
+            print(f"{type(d).__name__}: пакет обработан по одному, {type(e).__name__}", file=sys.stderr)
+    out = []
+    for t in texts:
+        try:
+            out.append(d.detect(t))
+        except Exception as e:  # без текста: в журнал не должны попасть данные
+            print(f"{type(d).__name__}: текст пропущен, {type(e).__name__}", file=sys.stderr)
+            out.append([])
+    return out
+
+
+def _collect(texts: Sequence[str], detectors: Sequence[Detector]) -> list[list[Span]]:
+    """Пакетная обработка: модели с detect_many получают сразу все тексты."""
+    found: list[list[Span]] = [[] for _ in texts]
+    for d in detectors:
+        for text, spans, extra in zip(texts, found, _safe(d, texts), strict=True):
+            spans.extend(s for s in extra if s.end <= len(text))
+    return found
+
+
+def detect_many(texts: Sequence[str], detectors: Sequence[Detector]) -> list[list[Span]]:
+    found = _collect(texts, detectors)
+    return [_finalize(text, spans) for text, spans in zip(texts, found, strict=True)]
+
+
+def detect_page(page: Page, detectors: Sequence[Detector]) -> list[Span]:
+    raw, = _collect([page.text], detectors)
+    selected = _finalize(page.text, raw)
+    return extend_address(page, raw, selected)
+
+
+def _finalize(text, spans):
+    scoped = contextualize(text, spans)
+    if cells := getattr(text, "cells", None):
+        scoped = candidates(text, cells, scoped)
+    if numbers := getattr(text, "number_candidates", None):
+        # Связь по геометрии добавляет только пропуски. Исходные находки сохраняют приоритет.
+        scoped = list(scoped)
+        occupied = bytearray(len(text))
+        for s in scoped:
+            occupied[s.start:s.end] = b"\1" * (s.end-s.start)
+        scoped.extend(s for s in numbers if not any(occupied[s.start:s.end]))
+    return resolve(without_captions(text, scoped))
+
+
+def detect(text: str, detectors: Sequence[Detector]) -> list[Span]:
+    return detect_many([text], detectors)[0]
+
+
+def project(span: Span, page: Page) -> list[Box]:
+    """Значение на нескольких строках дает отдельную рамку на каждую строку."""
+    lines: dict[tuple[int, int], list] = {}
+    for g in page.glyphs[span.start : span.end]:
+        if g is not None:
+            lines.setdefault((g.block_id, g.line_id), []).append(g.bbox)
+    out = []
+    for boxes in lines.values():
+        x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        x1, y1 = max(0.0, x1), max(0.0, y1)
+        x2, y2 = min(float(page.width), x2), min(float(page.height), y2)
+        if x1 < x2 and y1 < y2:
+            out.append(Box((x1, y1, x2, y2), span.type, span.confidence))
+    return out
