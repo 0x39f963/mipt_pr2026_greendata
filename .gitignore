@@ -1,0 +1,15 @@
+# Только перечисленные исходники и короткие отчеты. Данные остаются вне Git.
+*
+!/.gitignore
+!/README.md
+!/predict.py
+!/pii/
+!/pii/**/
+!/pii/**/*.py
+!/tools/
+!/tools/fetch_models.py
+!/tools/models.json
+!/notebooks/
+!/notebooks/rules.ipynb
+!/docs/
+!/docs/*.md
