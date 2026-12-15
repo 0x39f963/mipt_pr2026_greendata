@@ -1,0 +1,233 @@
+"""Именованные поля: страна, учетные данные, cookie и суммы оплаты труда."""
+
+import re
+
+from .core import API_KEY, KEY_SEP, Matches, label, pattern
+
+# Порядок ключей задает номера групп в KEY. Следующая группа хранит открывающую кавычку.
+KEYS = {
+    "ЛОГИН": (r"логин(?:ом|а|у)?|login|user[_-]?name|(?:db_|remote_|auth_|os_)?user|имя пользователя|"
+              r"уч[её]тн(?:ая запись|ой записью|ой записи|ую запись)|аккаунт(?:а|ом)?|уч[её]тк(?:а|и|ой)"),
+    "ПАРОЛЬ": r"пароль|(?:db_|user_)?password|passwd|pwd",
+    "ТОКЕН": r"bearer|токен|token|(?:access|refresh|session)[ _-]?token|api[ _-]?key|api[ _-]?ключ|ключ доступа(?: к \w+)?",
+}
+KEY = re.compile(r"""(?<!\w)(?:""" + "|".join(f"({v})" for v in KEYS.values()) +
+                 r""")(?!\w)["']?(?:\s{0,6}[:=—-]\s{0,6}|\s{1,5})(["'«]?)""", re.I)
+BARE = re.compile(r"""[^\s"'«»,;<>]{1,1024}""")
+QUOTED = {q: re.compile(rf"(?:\\[^\r\n]|[^{q}\\\r\n])*{q}") for q in ('"', "'", "»")}
+LOGIN = re.compile(r"[\w\\.-]{2,64}")
+# В журналах аутентификации после имени часто стоит источник подключения.
+AUTH = re.compile(r"\b(?:user|login)\s+[\w.-]+(?:[ \t]+[\w=-]+){0,3}[ \t]+from\b", re.I)
+# В свободной фразе «под ...» требуем структуру идентификатора, а не просто слово.
+AS_USER = re.compile(r"(?i:\bпод\s+)([a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)*)(?![\w@-]|\.\w)")
+HANDLE = re.compile(r"[._0-9-]")
+TOKEN = re.compile(r"[a-zA-Z0-9_+./~=-]{6,1024}")
+TOKEN_LABEL = label(rf"bearer|{API_KEY}|(?:api{KEY_SEP}?)?токен(?:\s+(?:интеграции|доступа|авторизации|"
+                    rf"аутентификации|восстановления(?:\s+доступа)?))?|(?:(?:access|refresh|session|auth|api){KEY_SEP}?)?token|"
+                    rf"api{KEY_SEP}?ключ|ключ\s+(?:доступа|интеграции|api)(?:\s+к\s+\w+)?"
+                    r"|код\s+(?:для\s+)?(?:восстановления(?:\s+доступа)?|сброса\s+пароля)")
+TOKEN_VALUE = re.compile(r"(?<!\w)[a-zA-Z0-9_+./~=-]{16,1024}(?!\w)")
+KNOWN = pattern(r"eyJ[\w-]{6,512}\.eyJ[\w-]{6,512}\.[\w-]{8,512}|gh[pousr]_\w{36}|(?:AKIA|ASIA)[A-Z2-7]{16}|glpat-[\w-]{20}|"
+                r"SG\.[a-z0-9_-]{20,30}\.[a-z0-9_-]{30,64}|xox[baprs]-\d{8,14}-\d{8,14}-[a-z0-9]{16,40}|"
+                r"(?:sk|pk|rk)_(?:live|test)_[a-z0-9]{16,64}|(?:api|srv)_(?:live|test|dev|prod)[_.][a-z0-9_-]{16,64}")
+EMPTY = re.compile(r"null|none|empty|true|false|redacted|changeme|placeholder|[*•хx.-]+", re.I)
+COOKIE = re.compile(r"""(?<![\w.-])([\w.-]{1,64})=([^\s"';,<>«»]{1,1024})""")
+SESSION = re.compile(r"(?:session_?id|session|sessid|sid|jsessionid|phpsessid|asp\.net_sessionid|"
+                     r"csrf_?token|auth_token|remember_token|connect\.sid|_ga|_gid|_ym_uid|_fbp|__(?:Host|Secure)-.+)", re.I)
+HEADER = re.compile(r"\b(?:set-)?cookie\s*[:=]", re.I)
+ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly"}
+AMOUNT = r"(?:\d{1,3}(?:[ \u00a0\u202f,]\d{3}){1,3}|\d{1,10})(?:[.,]\d{1,2})?"
+PAY = r"(?:оклад\w*|зарплат\w*|заработн\w* плат\w*|з/п|salary|wages?|compensation)(?: сотрудника)?"
+SALARY = re.compile(
+    rf"""\b{PAY}["' :=–—\r\n-]{{1,10}}"""
+    rf"((?:от )?(?:[$€₽] ?)?{AMOUNT}(?: ?(?:до|[-–—]) ?{AMOUNT})?"
+    r"(?: ?(?:тыс\.?|млн\.?|k))?(?: ?(?:руб(?:лей|ля|ль|\.)?|р\.|₽|rub|usd|eur|[$€]))?"
+    r"(?: ?(?:/|в |за ) ?(?:месяц|мес\.?|год|неделю|день|час|month|year))?)(?!\w)", re.I)
+
+
+# ISO 3166-1 (iso-codes, названия на русском и английском) и обиходные варианты.
+# Словарь применяется только к значению подписанного поля.
+ISO_CODES = frozenset((
+    "ABW AD AE AF AFG AG AGO AI AIA AL ALA ALB AM AND AO AQ AR ARE ARG ARM AS ASM AT ATA ATF ATG AU AUS AUT AW AX "
+    "AZ AZE BA BB BD BDI BE BEL BEN BES BF BFA BG BGD BGR BH BHR BHS BI BIH BJ BL BLM BLR BLZ BM BMU BN BO BOL BQ "
+    "BR BRA BRB BRN BS BT BTN BV BVT BW BWA BY BZ CA CAF CAN CC CCK CD CF CG CH CHE CHL CHN CI CIV CK CL CM CMR "
+    "CN CO COD COG COK COL COM CPV CR CRI CU CUB CUW CV CW CX CXR CY CYM CYP CZ CZE DE DEU DJ DJI DK DM DMA DNK "
+    "DO DOM DZ DZA EC ECU EE EG EGY EH ER ERI ES ESH ESP EST ET ETH FI FIN FJ FJI FK FLK FM FO FR FRA FRO FSM GA "
+    "GAB GB GBR GD GE GEO GF GG GGY GH GHA GI GIB GIN GL GLP GM GMB GN GNB GNQ GP GQ GR GRC GRD GRL GS GT GTM GU "
+    "GUF GUM GUY GW GY HK HKG HM HMD HN HND HR HRV HT HTI HU HUN ID IDN IE IL IM IMN IN IND IO IOT IQ IR IRL IRN "
+    "IRQ IS ISL ISR IT ITA JAM JE JEY JM JO JOR JP JPN KAZ KE KEN KG KGZ KH KHM KI KIR KM KN KNA KOR KP KR KW KWT "
+    "KY KZ LA LAO LB LBN LBR LBY LC LCA LI LIE LK LKA LR LS LSO LT LTU LU LUX LV LVA LY MA MAC MAF MAR MC MCO MD "
+    "MDA MDG MDV ME MEX MF MG MH MHL MK MKD ML MLI MLT MM MMR MN MNE MNG MNP MO MOZ MP MQ MR MRT MS MSR MT MTQ MU "
+    "MUS MV MW MWI MX MY MYS MYT MZ NA NAM NC NCL NE NER NF NFK NG NGA NI NIC NIU NL NLD NO NOR NP NPL NR NRU NU "
+    "NZ NZL OM OMN PA PAK PAN PCN PE PER PF PG PH PHL PK PL PLW PM PN PNG POL PR PRI PRK PRT PRY PS PSE PT PW PY "
+    "PYF QA QAT RE REU RO ROU RS RU RUS RW RWA SA SAU SB SC SD SDN SE SEN SG SGP SGS SH SHN SI SJ SJM SK SL SLB "
+    "SLE SLV SM SMR SN SO SOM SPM SR SRB SS SSD ST STP SUR SV SVK SVN SWE SWZ SX SXM SY SYC SYR SZ TC TCA TCD TD "
+    "TF TG TGO TH THA TJ TJK TK TKL TKM TL TLS TM TN TO TON TR TT TTO TUN TUR TUV TV TW TWN TZ TZA UA UG UGA UKR "
+    "UM UMI URY US USA UY UZ UZB VA VAT VC VCT VE VEN VG VGB VI VIR VN VNM VU VUT WF WLF WS WSM YE YEM YT ZA ZAF "
+    "ZM ZMB ZW ZWE "
+).split())
+COUNTRY_NAMES = (
+    "Afghanistan|Albania|Algeria|American Samoa|Andorra|Angola|Anguilla|Antarctica|Antigua and Barbuda|Argentina|"
+    "Armenia|Aruba|Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|"
+    "Bermuda|Bhutan|Bolivia|Bolivia, Plurinational State of|Bonaire, Sint Eustatius and Saba|"
+    "Bosnia and Herzegovina|Botswana|Bouvet Island|Brazil|British Indian Ocean Territory|Brunei Darussalam|"
+    "Bulgaria|Burkina Faso|Burundi|Cabo Verde|Cambodia|Cameroon|Canada|Cayman Islands|Central African Republic|"
+    "Chad|Chile|China|Christmas Island|Cocos (Keeling) Islands|Colombia|Comoros|Congo|"
+    "Congo, The Democratic Republic of the|Cook Islands|Costa Rica|Croatia|Cuba|Curaçao|Cyprus|Czechia|"
+    "Côte d'Ivoire|Denmark|Djibouti|Dominica|Dominican Republic|Ecuador|Egypt|El Salvador|Equatorial Guinea|"
+    "Eritrea|Estonia|Eswatini|Ethiopia|Falkland Islands (Malvinas)|Faroe Islands|Fiji|Finland|France|"
+    "French Guiana|French Polynesia|French Southern Territories|Gabon|Gambia|Georgia|Germany|Ghana|Gibraltar|"
+    "Greece|Greenland|Grenada|Guadeloupe|Guam|Guatemala|Guernsey|Guinea|Guinea-Bissau|Guyana|Haiti|"
+    "Heard Island and McDonald Islands|Holy See (Vatican City State)|Honduras|Hong Kong|Hungary|Iceland|India|"
+    "Indonesia|Iran|Iran, Islamic Republic of|Iraq|Ireland|Isle of Man|Israel|Italy|Jamaica|Japan|Jersey|Jordan|"
+    "Kazakhstan|Kenya|Kiribati|Korea, Democratic People's Republic of|Korea, Republic of|Kuwait|Kyrgyzstan|"
+    "Lao People's Democratic Republic|Latvia|Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|"
+    "Macao|Madagascar|Malawi|Malaysia|Maldives|Mali|Malta|Marshall Islands|Martinique|Mauritania|Mauritius|"
+    "Mayotte|Mexico|Micronesia, Federated States of|Moldova|Moldova, Republic of|Monaco|Mongolia|Montenegro|"
+    "Montserrat|Morocco|Mozambique|Myanmar|Namibia|Nauru|Nepal|Netherlands|New Caledonia|New Zealand|Nicaragua|"
+    "Niger|Nigeria|Niue|Norfolk Island|North Korea|North Macedonia|Northern Mariana Islands|Norway|Oman|Pakistan|"
+    "Palau|Palestine, State of|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Pitcairn|Poland|Portugal|"
+    "Puerto Rico|Qatar|Republic of Kazakhstan|Romania|Russia|Russian Federation|Rwanda|Réunion|Saint Barthélemy|"
+    "Saint Helena, Ascension and Tristan da Cunha|Saint Kitts and Nevis|Saint Lucia|Saint Martin (French part)|"
+    "Saint Pierre and Miquelon|Saint Vincent and the Grenadines|Samoa|San Marino|Sao Tome and Principe|"
+    "Saudi Arabia|Senegal|Serbia|Seychelles|Sierra Leone|Singapore|Sint Maarten (Dutch part)|Slovakia|Slovenia|"
+    "Solomon Islands|Somalia|South Africa|South Georgia and the South Sandwich Islands|South Korea|South Sudan|"
+    "Spain|Sri Lanka|Sudan|Suriname|Svalbard and Jan Mayen|Sweden|Switzerland|Syria|Syrian Arab Republic|Taiwan|"
+    "Taiwan, Province of China|Tajikistan|Tanzania, United Republic of|Thailand|Timor-Leste|Togo|Tokelau|Tonga|"
+    "Trinidad and Tobago|Tunisia|Turkey|Turkmenistan|Turks and Caicos Islands|Tuvalu|Türkiye|UK|USA|Uganda|"
+    "Ukraine|United Arab Emirates|United Kingdom|United States|United States Minor Outlying Islands|"
+    "United States of America|Uruguay|Uzbekistan|Vanuatu|Venezuela|Venezuela, Bolivarian Republic of|Viet Nam|"
+    "Vietnam|Virgin Islands, British|Virgin Islands, U.S.|Wallis and Futuna|Western Sahara|Yemen|Zambia|Zimbabwe|"
+    "Åland Islands|Австралия|Австрия|Азербайджан|Аландские острова|Албания|Алжир|Американские Самоа|Ангвилла|"
+    "Ангола|Андорра|Антарктика|Антигуа и Барбуда|Аргентина|Армения|Аруба|Афганистан|Багамы|Бангладеш|Барбадос|"
+    "Бахрейн|Беларусь|Белиз|Белоруссия|Бельгия|Бенин|Бермуды|Болгария|Боливарианская Республика Венесуэла|Боливия|"
+    "Бонайре, Синт-Эстатиус и Саба|Босния и Герцеговина|Ботсвана|Бразилия|Британская территория Индийского океана|"
+    "Бруней Даруссалам|Буркина-Фасо|Бурунди|Бутан|Вануату|Великобритания|Венгрия|Венесуэла|"
+    "Виргинские острова (Британия)|Виргинские острова (США)|Восточный Тимор|Вьетнам|Габон|Гаити|Гайана|Гамбия|"
+    "Гана|Гваделупа|Гватемала|Гвинея|Гвинея-Бисау|Германия|Гернси|Гибралтар|Гондурас|Гонконг|"
+    "Государство-город Ватикан|Гренада|Гренландия|Греция|Грузия|Гуам|Дания|Демократическая Республика Конго|"
+    "Джерси|Джибути|Доминика|Доминиканская республика|Египет|Замбия|Западная Сахара|Зимбабве|Израиль|Индия|"
+    "Индонезия|Иордания|Ирак|Иран|Ирландия|Исландия|Испания|Италия|Йемен|КНР|Кабо-Верде|Казахстан|"
+    "Каймановы острова|Камбоджа|Камерун|Канада|Катар|Кения|Кипр|Киргизия|Кирибати|Китай|"
+    "Китайская провинция Тайвань|Кокосовые острова|Колумбия|Коморы|Конго|"
+    "Корейская Народно-Демократическая Республика|Коста-Рика|Кот-д'Ивуар|Куба|Кувейт|Кыргызская Республика|"
+    "Кыргызстан|Кюрасао|Лаосская Народно-Демократическая Республика|Латвия|Лесото|Либерия|Ливан|Ливия|Литва|"
+    "Лихтенштейн|Люксембург|Маврикий|Мавритания|Мадагаскар|Майот|Макао|Малави|Малайзия|Мали|Мальдивы|Мальта|"
+    "Марокко|Мартиника|Маршалловы острова|Мексика|Мозамбик|Молдова|Монако|Монголия|Монтсеррат|Мьянма|Намибия|"
+    "Науру|Непал|Нигер|Нигерия|Нидерланды|Никарагуа|Ниуэ|Новая Зеландия|Новая Каледония|Норвегия|ОАЭ|"
+    "Объединённые Арабские Эмираты|Оман|Остров Буве|Остров Мэн|Остров Норфолк|Остров Рождества|"
+    "Остров Святой Елены, Остров Вознесения и Тристан-да-Кунья|Остров Херд и острова МакДональд|Острова Кука|"
+    "Острова Туркс и Каикос|Острова северной Марианы|Пакистан|Палау|Палестина|Панама|Папуа — Новая Гвинея|"
+    "Парагвай|Перу|Питкэрн|Польша|Португалия|Пуэрто-Рико|РБ|РФ|Республика Азербайджан|Республика Армения|"
+    "Республика Беларусь|Республика Казахстан|Республика Корея|Республика Молдова|Республика Таджикистан|"
+    "Республика Узбекистан|Реюньон|Российская Федерация|Россия|Руанда|Румыния|США|Сальвадор|Самоа|Сан-Марино|"
+    "Сан-Томе и Принсипи|Саудовская Аравия|Северная Корея|Северная Македония|Сейшелы|Сен-Бартельми|"
+    "Сен-Мартен (Франция)|Сен-Пьер и Микелон|Сенегал|Сент-Винсент и Гренадины|Сент-Китс и Невис|Сент-Люсия|Сербия|"
+    "Сингапур|Синт-Мартен (голландская часть)|Сирийская Арабская Республика|Сирия|Словакия|Словения|"
+    "Соединенные Штаты Америки|Соединенные штаты Малых Удаленных островов|Соединённое Королевство|"
+    "Соединённые штаты|Соломоновы Острова|Сомали|Судан|Суринам|Сьерра-Леоне|Таджикистан|Таиланд|Тайвань|Танзания|"
+    "Того|Токелау|Тонга|Тринидад и Тобаго|Тувалу|Тунис|Туркменистан|Турция|Уганда|Узбекистан|Украина|"
+    "Уоллес и Футана|Уругвай|Фарерские острова|Федеративные Штаты Микронезии|Фиджи|Филиппины|Финляндия|"
+    "Фолклендские (Мальвинские) острова|Франция|Французская Гвиана|Французская Полинезия|"
+    "Французские южные территории|Хорватия|Центрально-африканская республика|Чад|Черногория|Чехия|Чили|Швейцария|"
+    "Швеция|Шпицберген и Ян-Майен|Шри-Ланка|Эквадор|Экваториальная Гвинея|Эритрея|Эсватини|Эстония|Эфиопия|"
+    "Южная Африка|Южная Джорджия и Южные Сандвичевы острова|Южная Корея|Южный Судан|Ямайка|Япония|"
+).rstrip("|").split("|")
+
+COUNTRY_KEY = re.compile(
+    r"""\b(?:гражданств[оа]|стран[аы](?:[ _]+(?:рождения|выдачи(?: паспорта)?|регистрации|проживания))?|"""
+    r"""citizenship|nationality|country(?:[ _]+of[ _]+(?:birth|issue|registration|residence))?)\b"""
+    r"""(?: +is\b)?["'«»\s:=–—-]{1,10}""", re.I)
+COUNTRY_VALUE = re.compile(
+    "(?:" + "|".join(re.escape(n).replace("ё", "е").replace("е", "[её]")
+                      for n in sorted(COUNTRY_NAMES, key=len, reverse=True)) +
+    r"|[a-z]{2,3})(?![\w@-]|[./]\w)", re.I)
+NON_COUNTRY = label(r"(?:валюта|язык(?: интерфейса)?|домен)(?: страны)?|телефонный код страны|код страны телефона|"
+                    r"код страны для телефона|language|locale|currency|domain|country calling code|phone country code")
+
+
+def countries(out):
+    for key in COUNTRY_KEY.finditer(out.text):
+        if key[0].count("\n") > 1 or NON_COUNTRY.search(out.left(key.end())):
+            continue
+        value = COUNTRY_VALUE.match(out.text, key.end())
+        if not value:
+            continue
+        if value[0].isascii() and len(value[0]) <= 3 and value[0].upper() not in ISO_CODES and value[0].upper() != "UK":
+            continue
+        out.add("СТРАНА", value.span(), 4)
+
+
+def detect(out: Matches):
+    countries(out)
+    text = out.text
+    for m in KEY.finditer(text):
+        kind = next(k for i, k in enumerate(KEYS, 1) if m[i])
+        a = m.end()
+        assigned = ":" in m[0] or "=" in m[0]
+        # В журнале login может быть названием события.
+        event = (m[1] and m[1].lower() in {"login", "user"}
+                 and not assigned and not m[4] and not AUTH.match(text, m.start()))
+        if kind == "ТОКЕН" and m[3].lower() != "bearer":
+            bearer = re.match(r"(?i)bearer +", text[a:a+16])
+            if bearer:
+                a += bearer.end()
+        # Парные кавычки задают конец значения даже при пробелах внутри.
+        if m[4]:
+            quoted = QUOTED["»" if m[4] == "«" else m[4]].match(text, a, a+1025)
+            if not quoted:
+                continue
+            b = quoted.end()-1
+        else:
+            part = BARE.match(text, a)
+            if not part:
+                continue
+            b = a + len(part[0].rstrip(".)]}"))
+        value = text[a:b]
+        if not value or EMPTY.fullmatch(value):
+            continue
+        if kind == "ЛОГИН":
+            if not LOGIN.fullmatch(value) or value.startswith((".", "-")):
+                continue
+            if (not assigned and not m[4] and m[1].lower().startswith("уч")
+                    and not HANDLE.search(value)):
+                continue
+            if not m[4] and not assigned and value.isalpha() and not value.isascii():
+                continue
+            if event and not HANDLE.search(value):
+                continue
+            if not any(c.isalpha() for c in value) and not value.isdecimal():
+                continue
+        if kind == "ТОКЕН" and not TOKEN.fullmatch(value):
+            continue
+        if kind == "ПАРОЛЬ" and len(value) < 4:
+            continue
+        if kind != "ЛОГИН" and not m[4] and not assigned:
+            if value.isalpha() and value.islower() and m[0].lower().strip() != "bearer":
+                continue
+        out.add(kind, (a, b), 4)
+    for m in TOKEN_VALUE.finditer(text):
+        value = m[0].rstrip(".")
+        if (TOKEN_LABEL.search(out.left(m.start())) and len(value) >= 16
+                and any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+                and not value.startswith("www.")):
+            out.add("ТОКЕН", (m.start(), m.start()+len(value)), 4)
+    for m in KNOWN.finditer(text):
+        out.add("ТОКЕН", m.span(), 3)
+    # Пара ключ=значение может принадлежать строке запроса в URL. Проверяем контекст.
+    for m in COOKIE.finditer(text):
+        if text[max(0, m.start()-1):m.start()] in ("?", "&"):
+            continue
+        if len(m[2]) < 6 or EMPTY.fullmatch(m[2]) or m[1].lower() in ATTRIBUTES:
+            continue
+        line = out.left(m.start()).split("\n")[-1]
+        if SESSION.fullmatch(m[1]) or HEADER.search(line):
+            end = m.start() + len(m[0].rstrip(".)]}"))
+            out.add("COOKIE", (m.start(), end), 4)
+    for m in AS_USER.finditer(text):
+        if re.search(r"[._]", m[1]) and not EMPTY.fullmatch(m[1]):
+            out.add("ЛОГИН", m.span(1), 4)
+    for m in SALARY.finditer(text):
+        # Сумма с единицей измерения, а не год, код или число в заголовке.
+        if re.search(r"тыс|млн|руб|р\.|₽|[$€]|rub|usd|eur|k|мес|month|year", m[1], re.I):
+            out.add("ЗАРПЛАТА", m.span(1), 3)
