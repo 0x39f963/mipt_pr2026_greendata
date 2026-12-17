@@ -13,3 +13,9 @@
 !/notebooks/rules.ipynb
 !/docs/
 !/docs/*.md
+
+# Ночные опыты. Данные, ответы и логи остаются за пределами репозитория.
+!/experiments/
+!/experiments/*.py
+!/tests/
+!/tests/test_*.py
