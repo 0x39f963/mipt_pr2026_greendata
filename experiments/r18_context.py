@@ -119,7 +119,7 @@ def select(candidates, restricted: bool):
             if score >= THRESHOLD and (not restricted or k not in EXCLUDED)]
 
 
-def proposals(model, text: str, masked: bool = False) -> list[tuple[int, int, str]]:
+def scored(model, text: str, masked: bool = False):
     tokens = list(vectors(text, masked))
     if not tokens:
         return []
@@ -134,4 +134,35 @@ def proposals(model, text: str, masked: bool = False) -> list[tuple[int, int, st
          float(values[i, pos] / max(values[i].sum(), 1e-10)))
         for i, pos in enumerate(np.argmax(raw, axis=1))
     )
-    return select(segments(text, winners), restricted=masked)
+    return list(segments(text, winners))
+
+
+def proposals(model, text: str, masked: bool = False) -> list[tuple[int, int, str]]:
+    return select(scored(model, text, masked), restricted=masked)
+
+
+def save_weights(model, path):
+    # Сохраняем только числа и названия классов, без pickle и без текстов.
+    with path.open("xb") as f:
+        np.savez_compressed(f, version=1, labels=model.classes_.astype(str),
+                            weights=model.coef_, bias=model.intercept_)
+
+
+def load_weights(path):
+    from pii.labels import CLASSES
+
+    with np.load(path, allow_pickle=False) as data:
+        if data["version"].item() != 1:
+            raise ValueError("Неизвестная версия контекстной модели")
+        labels, w, bias = data["labels"], data["weights"], data["bias"]
+    if (labels.ndim != 1 or len(labels) < 2 or len(set(labels)) != len(labels)
+            or not set(labels).issubset(set(CLASSES) | {"O"})):
+        raise ValueError("Некорректный набор классов")
+    rows = 1 if len(labels) == 2 else len(labels)
+    if (w.shape != (rows, 2**18) or bias.shape != (rows,) or not np.isfinite(w).all()
+            or not np.isfinite(bias).all()):
+        raise ValueError("Некорректные веса контекстной модели")
+    model = SGDClassifier(loss="log_loss")
+    model.classes_, model.coef_, model.intercept_ = labels, w, bias
+    model.n_features_in_ = w.shape[1]
+    return model
