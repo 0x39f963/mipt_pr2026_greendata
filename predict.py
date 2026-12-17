@@ -102,11 +102,13 @@ def run(src: Path, dst: Path) -> None:
     texts = src / "text_input.jsonl"
     with open(dst / "text_pred.jsonl", "w", encoding="utf-8", newline="\n") as out:
         if texts.exists():
+            from pii.text_pipeline import TextPipeline
+            search = TextPipeline(detectors)
             with open(texts, encoding="utf-8", newline="\n") as lines:
                 # После чтения JSON не меняем текст: пробелы и переводы строк входят в смещения.
                 docs = (json.loads(line) for line in lines if line.strip())
                 for chunk in batched(docs, BATCH):
-                    results = pipeline.detect_many([d["text"] for d in chunk], detectors)
+                    results = search.detect_many([d["text"] for d in chunk])
                     for doc, found in zip(chunk, results, strict=True):
                         ents = [{"start": s.start, "end": s.end, **entity(s.type, s.confidence)} for s in found]
                         out.write(json.dumps({"id": doc["id"], "entities": ents}, ensure_ascii=False) + "\n")

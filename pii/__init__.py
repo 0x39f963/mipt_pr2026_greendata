@@ -13,12 +13,12 @@ def _text_detectors():
     # Импортируем фабрику только при вызове predict_text. Сам RuleDetector работает без весов.
     from predict import build_detectors
 
-    return build_detectors()
+    from .text_pipeline import TextPipeline
+    return TextPipeline(build_detectors())
 
 
 def predict_text(text: str) -> list[dict]:
     """Найти поля в строке. В отличие от JSONL результат содержит их текст. Не пишите его в лог."""
-    from .pipeline import detect
 
     # cache сам по себе допускает параллельные вызовы фабрики при первом обращении.
     with _load_lock:
@@ -27,5 +27,5 @@ def predict_text(text: str) -> list[dict]:
         {"type": span.type, "text": text[span.start:span.end],
          "start": span.start, "end": span.end, "category": CLASS_TO_CATEGORY[span.type],
          "confidence": round(span.confidence, 4)}
-        for span in detect(text, detectors)
+        for span in detectors.detect_many([text])[0]
     ]

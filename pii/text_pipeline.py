@@ -1,0 +1,87 @@
+"""Последовательность проверок для текстовых сообщений. Страницы идут по своему пути."""
+from copy import copy
+import os
+from pathlib import Path
+
+from experiments import (card_context, finance_pass, guard_pass, international_context,
+                         login_context, number_pass, password_context)
+from experiments.foreign_pass import take
+from . import pipeline
+from .contracts import Span
+from .ner.nym import ACCESS, PAYMENT, Nym
+
+
+def additions(text, spans):
+    """Для отраслей и должностей разрешаем второй порог только с поддержкой контекста."""
+    return [s for s in spans if
+            (s.type == "ОТРАСЛЬ" and s.confidence >= .85 and guard_pass.allow_industry(text, s))
+            or (s.type == "ДОЛЖНОСТЬ" and .85 <= s.confidence < .95 and guard_pass.allow_job(text, s))]
+
+
+def supplement(text, base, primary, numbers, payment, access):
+    """Числовые проверки и модели не должны менять интервал, занятый предыдущим шагом."""
+    result = take(finance_pass.supplement(text, primary), primary)
+    result = take(numbers, result)
+    fields = []
+    for module in (card_context, international_context):
+        bounds = module.windows(text, base)
+        # Совпадение типа без совпадения окна ненадежно.
+        votes = [s for s in payment if any(a <= s.start and s.end <= b for a, b in bounds)]
+        fields.extend(module.supplement(text, base, votes))
+    result = take(fields, result)
+    for module in (login_context, password_context):
+        result = take(module.supplement(text, base, access), result)
+    return result
+
+
+class TextPipeline:
+    """Дополнительные веса включаются явным путем. Никаких запросов на скачивание."""
+
+    def __init__(self, detectors):
+        self.detectors = detectors
+        # Меняем порог у копии оболочки, веса общие. OCR сохраняет исходный порог.
+        self.guard = copy(detectors[2].detector)
+        self.guard.threshold = .85
+        self.nym = Nym(Path(os.environ["PII_NYM"])) if os.getenv("PII_NYM") else None
+        self.context = None
+        if os.getenv("PII_CONTEXT"):
+            from experiments.r18_context import load_weights
+            self.context = load_weights(Path(os.environ["PII_CONTEXT"]))
+
+    def _windows(self, texts, base, modules, mapping):
+        if self.nym is None:
+            return [[] for _ in texts]
+        windows = [[cut for module in modules for cut in module.windows(text, spans)]
+                   for text, spans in zip(texts, base, strict=True)]
+        return self.nym.detect(texts, windows, mapping)
+
+    def _context(self, text, found):
+        if self.context is None or not text.strip():
+            return found
+        from experiments import r18_context as ctx
+
+        # Даты договоров и суммы платежей слишком часто попадали в эти два типа.
+        more = [Span(a, b, k, p, "context") for a, b, k, p in ctx.scored(self.context, text)
+                if p >= ctx.THRESHOLD and k not in ctx.EXCLUDED]
+        return take(more, found)
+
+    def detect_many(self, texts):
+        raw = pipeline._collect(texts, self.detectors)
+        base = [pipeline._finalize(t, v) for t, v in zip(texts, raw, strict=True)]
+        low = pipeline._safe(self.guard, texts)
+        numbers, _ = number_pass.supplement_numbers(self.detectors[1], texts, base)
+        # Перекрывающиеся окна могут дать разные метки для одного и того же интервала.
+        cards = self._windows(texts, base, (card_context,),
+                              {k: PAYMENT[k] for k in ("CVV", "CREDIT_DEBIT_CARD")})
+        banks = self._windows(texts, base, (international_context,),
+                              {k: PAYMENT[k] for k in ("IBAN", "SWIFT_BIC")})
+        logins = self._windows(texts, base, (login_context,), {"USERNAME": ACCESS["USERNAME"]})
+        passwords = self._windows(texts, base, (password_context,), {"PASSWORD": ACCESS["PASSWORD"]})
+        result = []
+        for text, candidates, old, extra, nums, card_votes, bank_votes, login_votes, password_votes in zip(
+                texts, raw, base, low, numbers, cards, banks, logins, passwords, strict=True):
+            primary = pipeline._finalize(text, candidates + additions(text, extra))
+            found = supplement(text, old, primary, nums, card_votes + bank_votes,
+                               login_votes + password_votes)
+            result.append(self._context(text, found))
+        return result
