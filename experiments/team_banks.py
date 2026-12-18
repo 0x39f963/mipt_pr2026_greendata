@@ -9,12 +9,13 @@ from pii.rules.core import NORMALIZE
 
 _SIDE = r"(?:получателя|плательщика|отправителя|бенефициара)"
 _ROLE = re.compile(
-    rf"\b(?:банк(?:а)?|кредитная организация)(?: +{_SIDE}(?: */ *{_SIDE})?|"
+    r"(?:^|[\r\n;|\t,]) *(?:(?:полное +)?наименование +)?"
+    rf"(?:банка?|кредитная организация)(?: +{_SIDE}(?: */ *{_SIDE})?|"
     rf" *\({_SIDE}\)|[- ](?:эмитент|корреспондент|эквайер))? *(?:[:=—] *|- +)", re.I)
 _PARTY = re.compile(
     r"\b(?:получател|плательщик|отправител|бенефициар|покупател|поставщик|"
     r"подрядчик|исполнител|заказчик|работодател|за[её]мщик|продавец)\w*"
-    r"(?: +\([^()|;\n]{1,32}\))?[ \t]*[:=—-]?[ \t]*(?:\r?\n[ \t]*)?\Z", re.I)
+    r"(?: +(?:денежных +)?средств)?(?: +\([^()|;\n]{1,32}\))?[ \t]*[:=—|-]?[ \t]*(?:\r?\n[ \t]*)?\Z", re.I)
 # После точки с запятой или в другой ячейке БИК может относиться к другому полю.
 _BIK = re.compile(r" *,? *\bБИК *[:=]? *[0-9]{9}\b", re.I)
 _QUOTE = r'(?:«[^«»;|:\r\n\t]{2,80}»|"[^";|:\r\n\t]{2,80}")'
@@ -42,10 +43,13 @@ def apply(text: str, found: list[Span]) -> list[Span]:
     roles = {m.end() for m in _ROLE.finditer(text)}
     out = []
     for s in found:
+        left = text[max(0, s.start - 100):s.start]
+        # Явная подпись другого поля важнее следующего за значением БИК.
         if s.type == "ОРГАНИЗАЦИЯ" and (
             s.start in roles or (
                 _BIK.match(text, s.end)
-                and not _PARTY.search(text[max(0, s.start - 100):s.start])
+                and not _PARTY.search(left)
+                and not re.search(r"[:=—-] *\Z", left)
             )
         ):
             s = replace(s, type="БАНК", source="team:bank-role")
@@ -70,6 +74,12 @@ def apply(text: str, found: list[Span]) -> list[Span]:
             continue
         left = text[max(0, m.start() - 60):m.start()]
         if re.search(rf"\b{_FORM} +$", left) or _PARTY.search(left):
+            continue
+        # Без управляющего слова «Банка» может означать ёмкость.
+        if m[0].startswith("Банка ") and not (
+            re.search(r"\b(?:из|от|для|у|клиент|отделение|реквизиты|сотрудник) +$", left, re.I)
+            or m.start() in roles or _BIK.match(text, m.end())
+        ):
             continue
         if defined and defined.end() <= m.start() and re.match(r"Банк\w* +[А-ЯЁA-Z]{2,8}\b", m[0]):
             continue
