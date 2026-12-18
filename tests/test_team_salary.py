@@ -28,3 +28,12 @@ class TeamSalaryTests(unittest.TestCase):
                               ("Оклад, руб.", "85000 и премия"), ("Оклад, руб.", "12.08.2026")):
             with self.subTest(header=header, value=value):
                 self.assertEqual(apply(f"Код | {header}\nА | {value}", []), [])
+
+    def test_empty_cell_keeps_header_but_blank_line_ends_table(self):
+        text = "Код | Оклад, руб.\nА |\nБ | 50000\n\nВ | 800"
+        self.assertEqual([text[s.start:s.end] for s in apply(text, [])], ["50000"])
+
+    def test_year_in_repeated_header(self):
+        text = ("Код | Оклад, руб.\nОтдел А | 90000\n2026 | Цена\nТовар | 500\n"
+                "Оклад, руб. | 2027\n75000 | Отдел Б")
+        self.assertEqual([text[s.start:s.end] for s in apply(text, [])], ["90000", "75000"])
