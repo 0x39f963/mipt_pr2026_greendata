@@ -50,6 +50,7 @@ class TeamBankTests(unittest.TestCase):
                 self.assertEqual(apply(part + sep + "БИК: 000000000", [org])[0].type, expected)
 
     def test_negative(self):
+        self.assertEqual(apply("Банк ЭЦП не проверяет.", []), [])
         for text in ("АО «Факел» (далее — Банк). Банк обязан вернуть деньги.",
                      "АО «Факел» (далее — Банк). Банк РФ не упоминает.",
                      "АО «Факел» (далее — Банк). Банк ЭЦП не проверяет.",

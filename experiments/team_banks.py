@@ -28,7 +28,7 @@ _NAME = re.compile(
     r"|[А-ЯЁA-Z][А-ЯЁа-яёA-Za-z]{1,35}-Банк(?:а|е|у|ом)?"
     r"|[А-ЯЁ][а-яё]{2,30}(?:ого +Банка|ому +Банку|ом +Банке|ым +Банком))"
     r"(?![\w-]| *[:=])")
-_RESERVED = re.compile(rf"\b(?:{_FORM}|БИК|КПП|ИНН|ОГРН|SWIFT|IBAN|РФ|НДС|НЕТ|СБП)\b", re.I)
+_RESERVED = re.compile(rf"\b(?:{_FORM}|БИК|КПП|ИНН|ОГРН|SWIFT|IBAN|РФ|НДС|НЕТ|СБП|ЭЦП|ЭП)\b", re.I)
 
 
 def _valid(value: str) -> bool:
