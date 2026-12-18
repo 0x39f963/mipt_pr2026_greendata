@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pii.contracts import Span
 from pii.labels import CLASSES
+from experiments import team_updates
 from experiments import (bank_roles, captions, contact_fields, dialogue,
                          passport_fields, pay_pass, repeat, role_fields)
 from experiments.foreign_pass import take
@@ -108,6 +109,7 @@ class Upgraded:
             validate_nym(getattr(base, "nym", None))
         self.base = base
         self.steps = steps
+        self.team_variant = None
         self.dictionary = dictionary
         self.registry = registry
         self.fastino = fastino
@@ -142,9 +144,13 @@ class Upgraded:
                 for t, row in zip(texts, candidates, strict=True)]
         if any(len(rows) != len(texts) for rows in votes.values()):
             raise ValueError("Нарушен размер пакета")
-        return [combine(t, spans, self.steps, dictionary=self.dictionary, registry=self.registry,
+        result = [combine(t, spans, self.steps, dictionary=self.dictionary, registry=self.registry,
                         proposals={k: rows[i] for k, rows in votes.items()})
                 for i, (t, spans) in enumerate(zip(texts, original, strict=True))]
+        if not self.team_variant:
+            return result
+        return [team_updates.apply(text, found, self.team_variant)
+                for text, found in zip(texts, result, strict=True)]
 
 
 def _path(name, default):
@@ -154,6 +160,9 @@ def _path(name, default):
 def build(detectors, root):
     from pii.text_pipeline import TextPipeline
     profile = os.environ.get("PII_PROFILE", "main")
+    variant = os.environ.get("PII_TEAM_VARIANT")
+    if variant and (profile != "candidate" or variant not in team_updates.VARIANTS):
+        raise ValueError("Для PII_TEAM_VARIANT нужен профиль candidate и известный вариант")
     if profile == "main":
         return TextPipeline(detectors)
     if profile not in ("upgrade", "full", "fastino", "balanced", "focused", "candidate"):
@@ -181,4 +190,6 @@ def build(detectors, root):
         from experiments.industry import Industry
         industry = Industry(base.guard, _path("PII_INDUSTRY", root / "industry.npz"))
         steps = CANDIDATE
-    return Upgraded(base, steps, dictionary, registry, fastino, oeg, industry)
+    result = Upgraded(base, steps, dictionary, registry, fastino, oeg, industry)
+    result.team_variant = variant
+    return result
