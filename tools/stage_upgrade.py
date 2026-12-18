@@ -32,7 +32,7 @@ MODULES = {
     "pii/pages": "__init__ layout line_metrics ocr raster requisites rotation tables",
     "pii/rules": ("__init__ cells columns core fields finance identity layout network "
                   "organizations scope wrapped"),
-    "experiments": ("__init__ bank_roles captions card_context contact_fields dialogue "
+    "experiments": ("__init__ bank_roles candidate captions card_context contact_fields dialogue "
                     "finance_pass foreign_pass guard_pass international_context login_context "
                     "number_pass passport_fields password_context pay_pass r18_context repeat "
                     "role_fields upgrade"),
@@ -95,7 +95,7 @@ def plan(profile, root, manifest):
     if profile != "upgrade":
         modules["experiments"] += " expiry_runtime features_card"
     if profile == "candidate":
-        modules["experiments"] += " candidate industry"
+        modules["experiments"] += " industry"
     if profile in ("full", "focused"):
         modules["experiments"] += " oeg_fields"
     for folder, names in modules.items():

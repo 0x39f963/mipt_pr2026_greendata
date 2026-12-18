@@ -86,6 +86,11 @@ def combine(text, original, steps, *, dictionary=None, registry=None, proposals=
             found = take(proposals[step], found)
         else:
             raise ValueError("Неизвестная ступень " + step)
+    # Подпись из диалога и словаря не должна вернуть PIN, отвергнутый у Nym.
+    # Ранее подтвержденные базовые поля не меняем.
+    if "pin" in steps:
+        from experiments.candidate import pin_allowed
+        found = [s for s in found if s.type != "КАРТА_PIN" or s in original or pin_allowed(text, s)]
     return found
 
 
@@ -93,6 +98,14 @@ class Upgraded:
     """Все дополнительные ресурсы загружаются локально при создании обработчика."""
 
     def __init__(self, base, steps, dictionary=None, registry=None, fastino=None, oeg=None, industry=None):
+        resources = {"industry": industry, "oeg": oeg, "fastino": fastino, "bank": registry,
+                     "context_extra": getattr(base, "context", None), "captions": dictionary}
+        for step in steps:
+            if step in resources and resources[step] is None:
+                raise ValueError("Не хватает ресурса для шага " + step)
+        if "pin" in steps:
+            from experiments.candidate import validate_nym
+            validate_nym(getattr(base, "nym", None))
         self.base = base
         self.steps = steps
         self.dictionary = dictionary
@@ -108,11 +121,11 @@ class Upgraded:
         original = self.base.detect_many(texts)
         votes = {}
         if "pin" in self.steps:
-            votes["pin"] = role_fields.pin_votes(texts, self.base.nym)
-        if self.industry is not None:
+            votes["pin"] = role_fields.pin_votes(texts, self.base.nym, strict=True)
             from experiments.candidate import pin_allowed
             votes["pin"] = [[s for s in row if pin_allowed(t, s)]
                             for t, row in zip(texts, votes["pin"], strict=True)]
+        if "industry" in self.steps:
             votes["industry"] = self.industry.detect_many(texts, original)
         if "context_extra" in self.steps:
             votes["context_extra"] = [extra_context(self.base.context, t) for t in texts]
@@ -121,7 +134,9 @@ class Upgraded:
         if "fastino" in self.steps:
             from experiments.foreign_pass import detect
             model, accept = self.fastino
-            candidates, _ = detect(model, texts, mode="full", batch_size=8)
+            import torch
+            with torch.inference_mode():
+                candidates, _ = detect(model, texts, mode="full", batch_size=8)
             votes["fastino"] = [
                 [s for s in row if s.type == "КАРТА_СРОК" and accept(t, s)]
                 for t, row in zip(texts, candidates, strict=True)]
@@ -132,6 +147,10 @@ class Upgraded:
                 for i, (t, spans) in enumerate(zip(texts, original, strict=True))]
 
 
+def _path(name, default):
+    return Path(os.getenv(name) or default)
+
+
 def build(detectors, root):
     from pii.text_pipeline import TextPipeline
     profile = os.environ.get("PII_PROFILE", "main")
@@ -140,28 +159,26 @@ def build(detectors, root):
     if profile not in ("upgrade", "full", "fastino", "balanced", "focused", "candidate"):
         raise ValueError("Неизвестный профиль PII_PROFILE")
     base = TextPipeline(detectors, model_root=root)
-    dictionary = read_captions(Path(os.getenv("PII_CAPTIONS", root / "captions.json")))
-    registry = bank_roles.load(Path(os.getenv("PII_BANKS", root / "banks.jsonl")))
+    dictionary = read_captions(_path("PII_CAPTIONS", root / "captions.json"))
+    registry = bank_roles.load(_path("PII_BANKS", root / "banks.jsonl"))
     fastino = oeg = industry = None
     steps = CORE
     if profile in ("full", "fastino", "balanced", "focused", "candidate"):
         from gliner2 import GLiNER2
         from experiments.expiry_runtime import load_filter
-        weights = Path(os.getenv("PII_EXPIRY", root / "expiry.json"))
+        weights = _path("PII_EXPIRY", root / "expiry.json")
         accept = load_filter(weights, "conservative" if profile in ("balanced", "candidate") else "original")
-        folder = Path(os.getenv("PII_FASTINO", root / "fastino"))
+        folder = _path("PII_FASTINO", root / "fastino")
         if not folder.is_dir():
             raise FileNotFoundError("Нет локальной модели Fastino")
         fastino = (GLiNER2.from_pretrained(str(folder.resolve()), local_files_only=True).to("cpu").eval(), accept)
         steps = BALANCED if profile in ("balanced", "candidate") else ("fastino",) + CORE
     if profile in ("full", "focused"):
         from experiments.oeg_fields import OegFields
-        oeg = OegFields(Path(os.getenv("PII_OEG", root / "oeg-pii-ru-lite")))
+        oeg = OegFields(_path("PII_OEG", root / "oeg-pii-ru-lite"))
         steps = FULL if profile == "full" else FOCUSED
     if profile == "candidate":
-        from experiments.candidate import validate_nym
         from experiments.industry import Industry
-        validate_nym(base.nym)
-        industry = Industry(base.guard, Path(os.getenv("PII_INDUSTRY", root / "industry.npz")))
+        industry = Industry(base.guard, _path("PII_INDUSTRY", root / "industry.npz"))
         steps = CANDIDATE
     return Upgraded(base, steps, dictionary, registry, fastino, oeg, industry)

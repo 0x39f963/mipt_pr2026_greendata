@@ -57,14 +57,13 @@ class StageUpgradeTest(unittest.TestCase):
         for name in ("expiry_runtime", "features_card", "oeg_fields"):
             self.stub(tree / "experiments" / f"{name}.py")
         with patch.object(build, "CODE", tree):
-            with self.assertRaisesRegex(FileNotFoundError, "candidate.py"):
+            with self.assertRaisesRegex(FileNotFoundError, "industry.py"):
                 build.plan("candidate", self.root, manifest)
-            self.stub(tree / "experiments/candidate.py")
             self.stub(tree / "experiments/industry.py")
             plans = {p: set(build.plan(p, self.root, manifest)) for p in build.PROFILES}
 
-        self.assertEqual(plans["candidate"], plans["balanced"] | {"experiments/candidate.py", "experiments/industry.py", "models/industry.npz"})
-        self.assertNotIn("experiments/candidate.py", plans["balanced"])
+        self.assertEqual(plans["candidate"], plans["balanced"] | {"experiments/industry.py", "models/industry.npz"})
+        self.assertIn("experiments/candidate.py", plans["balanced"])
         self.assertEqual(plans["balanced"], plans["fastino"])
         self.assertIn("models/expiry.json", plans["candidate"])
         self.assertNotIn("models/expiry.json", plans["upgrade"])

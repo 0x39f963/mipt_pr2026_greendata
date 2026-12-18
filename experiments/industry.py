@@ -38,6 +38,8 @@ def features(text, span, fields):
 class Industry:
     def __init__(self, guard, path):
         # Копируем лишь оболочку. Базовые пороги и обработка страниц остаются прежними.
+        if "ОТРАСЛЬ" not in guard.labels.values():
+            raise ValueError("В Guard отсутствует метка отрасли")
         self.guard = copy(guard)
         self.guard.threshold = .40
         self.encoder = FeatureHasher(n_features=_WIDTH, input_type="dict")
