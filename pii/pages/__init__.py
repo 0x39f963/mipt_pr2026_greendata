@@ -215,6 +215,8 @@ class PageReader:
 
     def read_pages(self, path: str) -> Iterator[Page]:
         self.file_number += 1
+        # Номера страниц начинаются заново в каждом документе.
+        self.partial_ocr_page = None
         self._reset_orientation()
         index = self.file_number
         count, done = 1, 0
@@ -287,6 +289,7 @@ class PageReader:
                     except Exception as error:
                         if not parts:
                             raise
+                        self.partial_ocr_page = number
                         print("OCR:", type(error).__name__, "file", self.file_number,
                               "page", number, file=sys.stderr)
                     else:

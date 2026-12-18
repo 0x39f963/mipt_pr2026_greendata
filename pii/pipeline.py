@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 from bisect import bisect_right
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Iterable, Sequence
 
 from pii.contracts import Box, Detector, Page, Span
@@ -87,6 +89,22 @@ def _best_set(items: Sequence[Span]) -> list[Span]:
     return out[::-1]
 
 
+_detector_failures = ContextVar("detector_failures", default=None)
+
+
+@contextmanager
+def count_detector_failures(failures):
+    """Отдельный счётчик на попытку. При повторе пакета учитываем только выданные ответы."""
+    token = _detector_failures.set(0)
+    try:
+        yield
+        count = _detector_failures.get()
+        if count:
+            failures["отказы детекторов"] += count
+    finally:
+        _detector_failures.reset(token)
+
+
 def _safe(d: Detector, texts: Sequence[str]) -> list[list[Span]]:
     """Сбой детектора на одном тексте не должен лишать ответа остальные."""
     many = getattr(d, "detect_many", None)
@@ -103,6 +121,9 @@ def _safe(d: Detector, texts: Sequence[str]) -> list[list[Span]]:
         try:
             out.append(d.detect(t))
         except Exception as e:  # без текста: в журнал не должны попасть данные
+            count = _detector_failures.get()
+            if count is not None:
+                _detector_failures.set(count + 1)
             print(f"{type(d).__name__}: текст пропущен, {type(e).__name__}", file=sys.stderr)
             out.append([])
     return out
