@@ -68,7 +68,7 @@ def reconcile(candidates):
 
 class GlinerDetector:
     def __init__(self, model_path, device="cpu", batch_size=4, *,
-                 threshold=GLINER_THRESHOLD, select=None, russian_only=False, bf16=False):
+                 threshold=GLINER_THRESHOLD, select=None, russian_only=False, bf16=False, labels=None):
         import torch
         from gliner2 import GLiNER2
 
@@ -76,6 +76,7 @@ class GlinerDetector:
             raise ValueError("Нужен положительный размер пакета")
         self.batch_size = batch_size
         self.threshold = threshold
+        self.labels = dict(GLINER_LABELS if labels is None else labels)
         self.select = select
         self.russian_only = russian_only
         path = Path(model_path).resolve(strict=True)
@@ -93,7 +94,7 @@ class GlinerDetector:
 
         with torch.inference_mode():
             return self.model.batch_extract_entities(
-                chunks, list(GLINER_LABELS), batch_size=self.batch_size,
+                chunks, list(self.labels), batch_size=self.batch_size,
                 threshold=self.threshold, include_spans=True, include_confidence=True,
             )
 
@@ -110,7 +111,7 @@ class GlinerDetector:
             rows = self._predict([chunk for _, _, chunk in batch])
             for (i, start, chunk), row in zip(batch, rows, strict=True):
                 for label, entities in row["entities"].items():
-                    if label not in GLINER_LABELS:
+                    if label not in self.labels:
                         continue
                     for entity in entities:
                         a, b = entity["start"], entity["end"]
@@ -119,7 +120,7 @@ class GlinerDetector:
                             continue
                         left = start > 0 and not chunk[:a].strip()
                         right = start + len(chunk) < len(texts[i]) and not chunk[b:].strip()
-                        span = Span(start + a, start + b, GLINER_LABELS[label], score, "gliner")
+                        span = Span(start + a, start + b, self.labels[label], score, "gliner")
                         result[i].append((span, left, right))
         return [[s for s in reconcile(items) if supported(text, s)]
                 for text, items in zip(texts, result, strict=True)]

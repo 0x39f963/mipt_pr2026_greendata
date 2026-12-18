@@ -37,16 +37,21 @@ def supplement(text, base, primary, numbers, payment, access):
 class TextPipeline:
     """Дополнительные веса включаются явным путем. Никаких запросов на скачивание."""
 
-    def __init__(self, detectors):
+    def __init__(self, detectors, *, model_root=None):
         self.detectors = detectors
         # Меняем порог у копии оболочки, веса общие. OCR сохраняет исходный порог.
         self.guard = copy(detectors[2].detector)
         self.guard.threshold = .85
-        self.nym = Nym(Path(os.environ["PII_NYM"])) if os.getenv("PII_NYM") else None
+        nym_path = os.getenv("PII_NYM")
+        context_path = os.getenv("PII_CONTEXT")
+        if model_root is not None:
+            nym_path = nym_path or model_root / "nym-pii-multilingual"
+            context_path = context_path or model_root / "context.npz"
+        self.nym = Nym(Path(nym_path)) if nym_path else None
         self.context = None
-        if os.getenv("PII_CONTEXT"):
+        if context_path:
             from experiments.r18_context import load_weights
-            self.context = load_weights(Path(os.environ["PII_CONTEXT"]))
+            self.context = load_weights(Path(context_path))
 
     def _windows(self, texts, base, modules, mapping):
         if self.nym is None:

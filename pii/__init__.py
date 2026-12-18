@@ -11,10 +11,9 @@ _load_lock = Lock()
 @cache
 def _text_detectors():
     # Импортируем фабрику только при вызове predict_text. Сам RuleDetector работает без весов.
-    from predict import build_detectors
-
-    from .text_pipeline import TextPipeline
-    return TextPipeline(build_detectors())
+    from predict import MODELS, build_detectors
+    from experiments.upgrade import build
+    return build(build_detectors(), MODELS)
 
 
 def predict_text(text: str) -> list[dict]:
