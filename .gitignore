@@ -20,3 +20,9 @@
 !/tests/
 !/tests/test_*.py
 !/tools/train_context.py
+
+# Манифесты и рецепт сборки. Рабочий каталог с весами всегда находится вне Git.
+!/Dockerfile
+!/.dockerignore
+!/requirements.txt
+!/tools/stage_upgrade.py
