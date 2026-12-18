@@ -35,7 +35,7 @@ MODULES = {
     "experiments": ("__init__ bank_roles candidate captions card_context contact_fields dialogue "
                     "finance_pass foreign_pass guard_pass international_context login_context "
                     "number_pass passport_fields password_context pay_pass r18_context repeat "
-                    "role_fields team_salary team_updates upgrade"),
+                    "role_fields team_banks team_salary team_updates upgrade"),
 }
 # Контрольные суммы конфигураций и токенизаторов дополняют закрытую ведомость весов.
 SIDECARS = {

@@ -20,3 +20,11 @@ class TeamVariantTests(unittest.TestCase):
         model.team_variant = "salary"
         result, = model.detect_many([text])
         self.assertEqual([text[s.start:s.end] for s in result], ["80000"])
+
+    def test_combined_separate_batches(self):
+        base = Mock()
+        base.detect_many.return_value = [[], []]
+        model = upgrade.Upgraded(base, ())
+        model.team_variant = "combined"
+        rows = model.detect_many(["Отдел | Оклад, руб.\nИТ | 90000", "Банк получателя: «Арка»"])
+        self.assertEqual([[s.type for s in row] for row in rows], [["ЗАРПЛАТА"], ["БАНК"]])
