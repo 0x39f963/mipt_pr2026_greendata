@@ -91,6 +91,7 @@ def fit(rows, masked: bool = False):
     inputs = matrix(examples())
     model = SGDClassifier(loss="log_loss", alpha=1e-6, random_state=SEED,
                           average=True, max_iter=20, tol=1e-4, n_jobs=1)
+    model.masked_features = masked
     return model.fit(inputs, labels)
 
 
@@ -143,6 +144,9 @@ def proposals(model, text: str, masked: bool = False) -> list[tuple[int, int, st
 
 def save_weights(model, path):
     # Сохраняем только числа и названия классов, без pickle и без текстов.
+    # В формате v1 нет флага маскирования. Такие веса нельзя читать обычными признаками.
+    if getattr(model, "masked_features", False):
+        raise ValueError("Эксперимент со скрытыми словами требует отдельного формата")
     with path.open("xb") as f:
         np.savez_compressed(f, version=1, labels=model.classes_.astype(str),
                             weights=model.coef_, bias=model.intercept_)
@@ -152,7 +156,8 @@ def load_weights(path):
     from pii.labels import CLASSES
 
     with np.load(path, allow_pickle=False) as data:
-        if data["version"].item() != 1:
+        version = data["version"]
+        if version.shape or version.dtype.kind not in "iu" or version.item() != 1:
             raise ValueError("Неизвестная версия контекстной модели")
         labels, w, bias = data["labels"], data["weights"], data["bias"]
     if (labels.ndim != 1 or len(labels) < 2 or len(set(labels)) != len(labels)

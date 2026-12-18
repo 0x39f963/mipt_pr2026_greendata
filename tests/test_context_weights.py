@@ -23,6 +23,19 @@ class WeightsTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             context.save_weights(model, self.path)
 
+    def test_reject_ambiguous_version(self):
+        for version in (True, 1.0, [1]):
+            with self.subTest(version=version):
+                np.savez(self.path, version=version)
+                with self.assertRaisesRegex(ValueError, "версия"):
+                    context.load_weights(self.path)
+
+    def test_no_masked_weights_in_v1(self):
+        model = context.fit([("А Б", [(0, 1, "ИМЯ"), (2, 3, "ФАМИЛИЯ")])] * 10, masked=True)
+        with self.assertRaisesRegex(ValueError, "скрытыми"):
+            context.save_weights(model, self.path)
+        self.assertFalse(self.path.exists())
+
     def test_bad_dimensions(self):
         np.savez(self.path, version=1, labels=["O", "ИМЯ"], weights=[[1.0]], bias=[0.0])
         with self.assertRaises(ValueError):
