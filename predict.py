@@ -46,20 +46,12 @@ def build_detectors() -> list:
     from pii.rules import RuleDetector
 
     device = "cuda" if use_gpu() else "cpu"
-    guard_profile = os.getenv("PII_GUARD_PROFILE", "standard")
-    guard_options = {}
-    if guard_profile == "trained":
-        # Это отдельный опыт. Изменение словаря влияет и на остальные оценки модели.
-        guard_options = {"threshold": .50, "labels": {
-            "company": "ОРГАНИЗАЦИЯ", "government": "ОРГАНИЗАЦИЯ",
-            "education": "ОРГАНИЗАЦИЯ", "title": "ДОЛЖНОСТЬ",
-        }}
-    elif guard_profile != "standard":
-        raise ValueError("Неизвестный режим Guard")
+    if os.getenv("PII_GUARD_PROFILE") not in (None, "", "standard"):
+        raise ValueError("Для рабочего конвейера нужен стандартный набор меток Guard")
     return [
         RuleDetector(),
         RubertDetector(str(MODELS / "rubert-base-pii-ner"), device=device),
-        Without(GlinerDetector(str(MODELS / "gliner-guard-omni"), device=device, **guard_options), SKIP_FROM_GLINER),
+        Without(GlinerDetector(str(MODELS / "gliner-guard-omni"), device=device), SKIP_FROM_GLINER),
     ]
 
 
@@ -103,7 +95,7 @@ def entity(kind: str, confidence: float) -> dict:
 
 def box_coordinates(box):
     """Сохраняем исходную точность, если округление схлопнуло бы узкую рамку."""
-    rounded = [round(value, 3) for value in box.bbox]
+    rounded = [round(float(value), 3) for value in box.bbox]
     if rounded[0] >= rounded[2] or rounded[1] >= rounded[3]:
         return [float(value) for value in box.bbox]
     return rounded
@@ -149,6 +141,7 @@ def _texts(src, detectors, failures):
             raise
         failures["загрузка добавок"] += 1
         search = reserve
+    seen_ids = set()
     # Декодируем по строке, иначе один неверный байт губит и соседние записи.
     with path.open("rb") as lines:
         for chunk in batched((line for line in lines if line.strip()), BATCH):
@@ -162,6 +155,9 @@ def _texts(src, detectors, failures):
                 except (ValueError, TypeError, KeyError, RecursionError):
                     failures["нечитаемые строки"] += 1
                     continue
+                if doc["id"] in seen_ids:
+                    failures["повтор идентификатора текста"] += 1
+                seen_ids.add(doc["id"])
                 docs.append(doc)
             if not docs:
                 continue
@@ -234,7 +230,7 @@ def _images(src, detectors, failures):
                     failures["неполный OCR"] += 1
             yield row
     if lost:
-        print(f"находок без места на странице: {lost}", file=sys.stderr)
+        failures["находок без места на странице"] += lost
 
 
 def _records(process, src, detectors, failures, stage):

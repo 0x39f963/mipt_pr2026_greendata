@@ -109,12 +109,26 @@ class FailureTests(unittest.TestCase):
         self.assertEqual(texts, [])
         self.assertEqual([row["page"] for row in pages], [0, 1, 2, 0])
         self.assertEqual([len(row["entities"]) for row in pages], [0, 0, 1, 0])
-        self.assertIn("Всего ошибок: 5", self.log)
+        self.assertIn("находок без места на странице: 1", self.log)
+        self.assertIn("Всего ошибок: 6", self.log)
 
     def test_detector_init(self):
         self.detectors.side_effect = RuntimeError("скрытый")
         self.assertEqual(self.check_run([doc(1)], 1), [[], []])
         self.assertIn("Всего ошибок: 1", self.log)
+
+    def test_no_false_success_if_projection_lost(self):
+        self.reader.read_pages.return_value = [Page(0, 10, 10, "Я", [None])]
+        with patch.object(predict.pipeline, "detect_page", return_value=[Span(0, 1, "ИМЯ", .9)]):
+            _, rows = self.check_run(None, 1, ["a.jpg"])
+        self.assertEqual(rows[0]["entities"], [])
+        self.assertIn("находок без места на странице: 1", self.log)
+
+    def test_duplicate_id_returns_error(self):
+        self.search.detect_many.return_value = [[], []]
+        texts, _ = self.check_run([doc(1), doc(1, "другая запись")], 1)
+        self.assertEqual(len(texts), 2)
+        self.assertIn("повтор идентификатора текста: 1", self.log)
 
     def test_one_output_fails(self):
         self.search.detect_many.return_value = [[]]
