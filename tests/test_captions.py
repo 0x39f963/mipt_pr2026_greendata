@@ -38,6 +38,32 @@ class TestSignatures(unittest.TestCase):
             self.assertEqual(propose(text, [], model), [(6, len(text), kind)])
             self.assertFalse(propose(text[:-1] + "0", [], model))
 
+    def test_no_suffix_fallback(self):
+        model = {("шифр",): "КАРТА_CVV", ("полный", "шифр"): "ОГРН"}
+        self.assertFalse(propose("Не шифр: 452", [], model))
+        self.assertFalse(propose("Другой шифр: 452", [], model))
+        self.assertFalse(propose("Полный шифр: 452", [], model))
+        self.assertFalse(propose("Полный шифр: 452", [(0, 6, "ИМЯ")], model))
+
+    def test_signed_numbers_and_swift(self):
+        for kind, valid, invalid in [
+            ("ОГРН", "1000000000000", "1000000000001"),
+            ("СНИЛС", "10000000009", "10000000008"),
+            ("КАРТА_PAN", "4111111111111111", "4111111111111112"),
+            ("IBAN", "DE89370400440532013000", "DE88370400440532013000"),
+            ("SWIFT", "TESTDE00", "testde00"), ("SWIFT", "TESTDE00", "TESTZZ00"),
+        ]:
+            with self.subTest(kind=kind, invalid=invalid):
+                model = {("шифр",): kind}
+                self.assertEqual(propose("Шифр: " + valid, [], model), [(6, 6+len(valid), kind)])
+                self.assertFalse(propose("Шифр: " + invalid, [], model))
+
+    def test_device_code(self):
+        for kind, digits in (("КАРТА_PIN", "1234"), ("КАРТА_CVV", "456")):
+            model = {("шифр",): kind}
+            for field in ("Телефон.\nШифр: ", "SMS. Шифр: ", "Симка. Шифр: "):
+                self.assertFalse(propose(field + digits, [], model))
+
     def test_duplicates(self):
         self.assertFalse(fit(rows(4) * 5))
         train = [(t, g, "a") for t, g, _ in rows()]

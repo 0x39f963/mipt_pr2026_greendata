@@ -20,7 +20,7 @@ class Dialogue(unittest.TestCase):
             ("пароль", "Demo#12x", "ПАРОЛЬ"),
             ("токен", "d7" * 20, "ТОКЕН"),
             ("БИК", "041234567", "БИК"),
-            ("SWIFT", "TESTZZ00", "SWIFT"),
+            ("SWIFT", "TESTDE00", "SWIFT"),
             ("ОГРН", "1" + "0"*11 + "0", "ОГРН"),
             ("ИНН", "1" + "0"*8 + "2", "ИНН_ЮЛ"),
             ("ИНН", "1" + "0"*9 + "74", "ИНН_ФЛ"),
@@ -58,13 +58,32 @@ class Dialogue(unittest.TestCase):
             with self.subTest(case=i):
                 self.assertEqual(propose(text, []), [])
 
+    def test_swift_country_and_case(self):
+        for value in ("password", "testde00", "TESTZZ00"):
+            self.assertEqual(propose("SWIFT?\n" + value, []), [])
+
+    def test_other_code_context(self):
+        for cue in ("Замок сломан.", "Доставка из магазина.", "Разблокировка телефона.", "Вход в приложение."):
+            self.assertEqual(propose(cue + "\nПИН-код?\n5678", []), [])
+        self.assertEqual(propose("ПИН-код карты?\n5678", []), [(15, 19, "КАРТА_PIN")])
+
+    def test_preserve_conflicting_fields(self):
+        # Эти два конфликта требуют отдельной проверки приоритета в каскаде.
+        for text, old, expected in (
+            ("Права?\nКлиент: 11 АА 123456", (15, 27, "ПТС"), ["ВУ_СЕРИЯ", "ВУ_НОМЕР"]),
+            ("ОГРН?\nКлиент: 5000000000039", (14, 27, "КАРТА_PAN"), ["ОГРН"]),
+        ):
+            self.assertEqual([k for _, _, k in propose(text, [])], expected)
+            self.assertEqual(propose(text, [old]), [])
+        self.assertEqual(propose("Права?\nКлиент: 11 АА 123456", [(15, 20, "ТОКЕН")]), [])
+
     def test_switch(self):
         text = "Оператор: PIN?\nОператор: CVV?\nКлиент: 123"
         self.assertEqual(propose(text, []), [(len(text)-3, len(text), "КАРТА_CVV")])
 
     def test_qualified_field(self):
         for question, value, kind in [
-            ("Укажите свифт банка отправителя", "TESTZZ00", "SWIFT"),
+            ("Укажите свифт банка отправителя", "TESTDE00", "SWIFT"),
             ("CVC2 с оборота карты", "789", "КАРТА_CVV"),
             ("Какой срок у карты?", "12/30", "КАРТА_СРОК"),
             ("Номер прав", "300012", "ВУ_НОМЕР"),

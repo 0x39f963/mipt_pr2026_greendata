@@ -56,6 +56,29 @@ class RolesTest(unittest.TestCase):
                 self.assertEqual(propose(text, [], "bound"), [])
 
 
+    def test_window_boundaries_and_other_roles(self):
+        for mode in ("window", "bound"):
+            for text in ("Доставка 500 руб.", "Export 04/26", "Срок договора 05/26",
+                         "Срок картриджа 04/26", "Зарплатная карта 1234", "Оклад 45000 руб. отменён",
+                         "Срок полиса 01/29", "Не указан оклад: 85 000 руб.",
+                         "Срок карты? Отмена. 09/30", "Налог с оклада 1000 руб.",
+                         "Оклад? Индекс 345678", "Оклад? Цена 75000 руб.", "Оклад 26000 — цена",
+                         "Зарплата 100%", "Оклад, доб. 105", "Оклад в 2027 году",
+                         "Оклад за 2026 год пока не установлен", "Премия к окладу 5000 руб."):
+                with self.subTest(mode=mode, text=text):
+                    self.assertEqual(values(text, mode), [])
+            self.assertEqual(values("З/п 50 000 руб.", mode), [("ЗАРПЛАТА", "50 000 руб.")])
+
+    def test_bound_units_and_year(self):
+        for value in ("85 тыс. руб./мес.", "1,5 млн рублей в год", "70 тысяч рублей", "45000"):
+            self.assertEqual(values("Оклад " + value, "bound"), [("ЗАРПЛАТА", value)])
+        self.assertEqual(values("Оклад 45000\nруб.", "bound"), [("ЗАРПЛАТА", "45000")])
+        self.assertEqual(values("Оклад 2026", "bound"), [])
+        text = "21000 — оклад 48000 руб."
+        self.assertEqual([text[s.start:s.end] for s in propose(text, [Span(0, 5, "ТОКЕН", .8)], "bound")],
+                         ["48000 руб."])
+
+
 class PinVotesTest(unittest.TestCase):
     def test_windows_and_confidence(self):
         nym = Mock()
@@ -72,8 +95,25 @@ class PinVotesTest(unittest.TestCase):
         vote = Span(4, 8, "КАРТА_PIN", .9, "nym")
         nym = Mock()
         nym.detect.return_value = [[vote] for _ in texts]
-        self.assertEqual(pin_votes(texts, nym), [[vote] for _ in texts])
+        self.assertEqual(pin_votes(texts, nym, strict=False), [[vote] for _ in texts])
+        self.assertEqual(pin_votes(texts, nym), [[], [], [], [vote]])
         self.assertEqual(pin_votes(texts, nym, strict=True), [[], [], [], [vote]])
+
+    def test_limit_and_missing_model(self):
+        with self.assertRaises(ValueError):
+            pin_votes(["PIN"], None)
+        nym = Mock()
+        nym.detect.return_value = [[]]
+        pin_votes([("PIN " + " " * 200) * 12], nym)
+        self.assertEqual(len(nym.detect.call_args.args[1][0]), 4)
+
+    def test_pin_cannot_cross_lines_or_other_roles(self):
+        for text in ("ПИН\n5678", "ПИН 5678 для доставки", "ПИН указан, CVV 5678", "ПИН 5678 9",
+                     "ПИН не помню. Код 5678", "PIN карты? Отмена. 5678"):
+            nym = Mock()
+            a = text.index("5678")
+            nym.detect.return_value = [[Span(a, a+4, "КАРТА_PIN", .9, "nym")]]
+            self.assertEqual(pin_votes([text], nym), [[]])
 
     def test_pin_filters(self):
         texts = ["PIN " + t for t in ("1111 sms", "1234567", "123", "1111 симка SIM",

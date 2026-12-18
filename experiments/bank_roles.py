@@ -2,22 +2,21 @@
 import json
 import re
 
+from pii.rules.cells import empty
+from pii.rules.core import NORMALIZE
+
 _WORD = re.compile(r"[a-zа-яё0-9]+", re.I)
 _GAP = re.compile(r"""[ \t"«»()\-–—.,/]{1,6}""")
 _ROLE = re.compile(
     r"\b(?:банк(?:а|ом|у|е)?|кредитн(?:ая|ой|ую) организаци[яию]|кб|акб)"
     r"(?:[ -]+(?:отправител[ья]|получател[ья]|плательщи(?:к|ка)|эквайер[а]?|эмитент[а]?|"
-    r"партн[её]р[а]?|бенефициара|корреспондент[а]?))?\b[ \t]*(?:[:=][ \t]*)?", re.I)
+    r"""партн[её]р[а]?|бенефициара|корреспондент[а]?))?\b[ \t:=«“"]{0,10}\Z""", re.I)
 _DENY = re.compile(
-    r'\b(?:ооо|фонд\w*|магазин\w*|компани\w*|фирм\w*|издательств\w*|поставщик\w*|'
+    r'\b(?:не|нет|отмена|ооо|фонд\w*|магазин\w*|компани\w*|фирм\w*|издательств\w*|поставщик\w*|'
     r'подрядчик\w*|кооператив\w*|ателье|завод\w*|отел\w*|центр\w*)[\s:«"(]{0,7}$', re.I)
-_CONTEXT = re.compile(
-    r'\b(?:бан[кч]\w*|кредитн\w+ организаци\w*|банк\w+ (?:получателя|плательщика|эмитент\w*)|'
-    r'акб|кб|обслуживается в|откры\w+ сч[её]т в)[\s:«"()—-]{0,8}$', re.I)
-_QUOTE = re.compile('(?:«([^»\n]{2,68})»|"([^"\n]{2,68})"|“([^”\n]{2,68})”)')
-_NAME = r"[A-ZА-ЯЁ][A-Za-zА-Яа-яёЁ0-9-]{1,44}"
-_TITLE = re.compile(_NAME + r"(?:[ \t]+" + _NAME + r"){0,3}")
-_STOP = set("РФ РФС ПАО АО КБ ЦФА БИК КПП СМИ ИНН ЦБ СНГ СБП ООО ЕАЭС ЕС США".split())
+_CONTEXT = re.compile(r'\b(?:обслуживается в|откры\w+ сч[её]т в)[ \t:«“"()—-]{0,8}\Z', re.I)
+_STOP = set(("РФ РФС ПАО АО КБ ЦФА БИК КПП СМИ ИНН ЦБ СНГ СБП ООО ЕАЭС ЕС США НЕ НЕТ "
+             "ОТСУТСТВУЕТ NONE NULL SWIFT IBAN ОГРН СНИЛС МАГАЗИН").split())
 
 
 def _key(word):
@@ -29,6 +28,8 @@ def load(path):
     root = {}
     with path.open(encoding="utf-8") as stream:
         for line in stream:
+            if not line.strip():
+                continue
             item = json.loads(line)
             for name in [item["short"], item["name"], *item["variants"]]:
                 words = _WORD.findall(name)
@@ -45,6 +46,7 @@ def load(path):
 
 def find(text, root):
     """Проверяем левое окружение даже при совпадении с коротким именем."""
+    text = text.translate(NORMALIZE)
     words = list(_WORD.finditer(text))
     for pos, first in enumerate(words):
         node, end = root, None
@@ -61,18 +63,10 @@ def find(text, root):
             continue
         a = first.start()
         left = text[max(0, a-65):a]
-        if _DENY.search(left):
+        value = text[a:end]
+        if _DENY.search(left) or empty(value) or any(w.upper() in _STOP for w in _WORD.findall(value)):
             continue
-        if _CONTEXT.search(left) or re.search(r"банк(?:а|ом|у|е)?\b", text[a:end], re.I):
+        # Кавычки и регистр не подтверждают существование банка. Для любой роли
+        # проверяем название по тому же реестру, включая короткие варианты.
+        if _ROLE.search(left) or _CONTEXT.search(left) or re.search(r"банк(?:а|ом|у|е)?\b", value, re.I):
             yield a, end, "БАНК"
-    for cue in _ROLE.finditer(text):
-        quoted = _QUOTE.match(text, cue.end())
-        title = _TITLE.match(text, cue.end())
-        if quoted:
-            a, b = quoted.span(quoted.lastindex)
-        elif title and title[0].upper() not in _STOP:
-            a, b = title.span()
-        else:
-            continue
-        if b-a <= 70:
-            yield a, b, "БАНК"

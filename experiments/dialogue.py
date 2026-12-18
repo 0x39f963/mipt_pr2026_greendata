@@ -3,6 +3,8 @@
 import re
 
 from pii.rules import RuleDetector, finance
+from pii.rules.core import NON_BANK_CODE, NORMALIZE
+from pii.rules.fields import ISO_CODES
 
 
 _RULES = RuleDetector()
@@ -52,6 +54,9 @@ def _answer(value, spec):
     prefix = label + ": "
     if not value or "?" in value or re.search(r"\b(?:смс|sms|otp|нет|не|отказ)\b", value, re.I):
         return []
+    if "SWIFT" in allowed and (not re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", value)
+                               or value[4:6] not in ISO_CODES):
+        return []
     local = prefix + value
     spans = _RULES.detect(local)
     # Весь ответ должен быть значением. Допускаем разрыв между серией и номером.
@@ -79,6 +84,7 @@ def _answer(value, spec):
 
 def propose(text, existing):
     """Возвращаем только добавки в координатах Python str, граница справа исключена."""
+    text = text.translate(NORMALIZE)
     pending = None
     begin = 0
     result = []
@@ -104,14 +110,19 @@ def propose(text, existing):
                 spans = _answer(value, spec)
                 if not spans and value.endswith("."):
                     spans = _answer(value[:-1], spec)
-                for a, b, kind in spans:
-                    start = offset + speaker.end() + intro + a
-                    end = start + b - a
-                    if not any(left < end and start < right for left, right, _ in existing):
-                        result.append((start, end, kind))
                 if spans:
+                    # Не добавляем половину пары, если вторая её часть уже занята.
+                    pos = offset + speaker.end() + intro
+                    if not any(left < pos + b and pos + a < right
+                               for a, b, _ in spans for left, right, _ in existing):
+                        result.extend((pos+a, pos+b, kind) for a, b, kind in spans)
                     continue
         if len(body) <= 140 and (question := _QUESTION.fullmatch(" ".join(body.split()))):
             field = next(spec for pattern, spec in _FIELDS if pattern.fullmatch(question[1]))
+            if field[1] & {"КАРТА_PIN", "КАРТА_CVV"}:
+                # При коротком вопросе устройство или цель кода могут быть названы выше.
+                prior = text[max(0, offset-90):offset]
+                if NON_BANK_CODE.search(prior) or re.search(r"\b(?:заказ|достав|отмен)\w*", prior, re.I):
+                    continue
             pending = field, -side, False
     return result

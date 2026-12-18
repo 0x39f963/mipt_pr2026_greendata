@@ -5,7 +5,9 @@ from collections import Counter, defaultdict
 
 from pii.labels import CLASSES
 from pii.rules.cells import classify, empty
-from pii.rules.finance import inn
+from pii.rules import finance
+from pii.rules.core import NON_BANK_CODE, NORMALIZE, SMS
+from pii.rules.fields import ISO_CODES
 
 # Делим на слова только подпись. Индексы значений всегда в исходном тексте.
 _WORD = r"[^\W\d_][^\W_]{0,31}"
@@ -38,7 +40,8 @@ def _endpoints(text, start):
     return start, start + len(value)
 
 
-def _fields(text):
+def _fields(text, *, suffixes=True):
+    text = text.translate(NORMALIZE)
     for match in _KEY.finditer(text):
         tokens = list(_TOKEN.finditer(text, *match.span("key")))
         words = tuple(t[0].casefold().replace("ё", "е") for t in tokens)
@@ -47,6 +50,8 @@ def _fields(text):
             key = words[i:]
             if sum(map(len, key)) >= 3:
                 yield key, token.start(), start, end
+            if not suffixes:
+                break
 
 
 def _deduplicate(rows):
@@ -99,27 +104,45 @@ def fit(rows, *, require_sources=False):
             and (pilot or len(sources[key, kind]) >= 2)}
 
 
+_CHECKS = {"ИНН_ФЛ": (12, finance.inn), "ИНН_ЮЛ": (10, finance.inn), "СНИЛС": (11, finance.snils),
+           "ОГРН": (13, finance.ogrn)}
+_NEGATIVE = re.compile(r"\b(?:не|нет|отмен\w*|вместо|пример|образец|ошиб\w*|заказ\w*|достав\w*)\b", re.I)
+
+
+def _valid(kind, value, text, start, end):
+    if empty(value) or classify(kind, value) != kind:
+        return False
+    if kind in _CHECKS or kind == "КАРТА_PAN":
+        digits = [int(c) for c in value if c.isdecimal()]
+        if kind == "КАРТА_PAN":
+            return 13 <= len(digits) <= 19 and len(set(digits)) > 1 and finance.luhn(digits)
+        size, check = _CHECKS[kind]
+        return len(digits) == size and check(digits)
+    if kind == "IBAN":
+        compact = re.sub("[ -]", "", value).upper()
+        return (bool(re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", compact))
+                and finance.LENGTHS.get(compact[:2]) == len(compact) and finance.iban(compact))
+    if kind == "SWIFT":
+        return bool(re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", value) and value[4:6] in ISO_CODES)
+    if kind in {"КАРТА_PIN", "КАРТА_CVV"}:
+        return not (NON_BANK_CODE.search(text[max(0, start-60):end+30]) or SMS.match(text, end))
+    return True
+
+
 def propose(text, existing, model):
-    """Вернуть только новые интервалы [start, end) с типом GreenData."""
-    added = []
+    """Проверяем только полную подпись. Укороченный хвост не обходит отказ."""
     if not model:
-        return added
+        return []
+    text = text.translate(NORMALIZE)
     occupied = list(existing)
-    for key, left, start, end in _fields(text):
+    added = []
+    for key, left, start, end in _fields(text, suffixes=False):
         kind = model.get(key)
-        if not kind or start == end:
+        if not kind or start == end or _NEGATIVE.search(text[left:start]):
             continue
-        # Подпись тоже не должна оказаться внутри найденного значения.
         if any(a < end and left < b for a, b, _ in occupied):
             continue
-        value = text[start:end]
-        if empty(value) or classify(kind, value) != kind:
-            continue
-        # Выученная подпись может обозначать другой номер такой же длины.
-        if kind in {"ИНН_ФЛ", "ИНН_ЮЛ"}:
-            digits = [int(c) for c in value if c.isdecimal()]
-            if len(digits) != (12 if kind == "ИНН_ФЛ" else 10) or not inn(digits):
-                continue
-        added.append((start, end, kind))
-        occupied.append(added[-1])
+        if _valid(kind, text[start:end], text, start, end):
+            added.append((start, end, kind))
+            occupied.append(added[-1])
     return added
