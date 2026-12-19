@@ -89,16 +89,18 @@ class GlinerDetector:
     def detect(self, text: str) -> list[Span]:
         return self.detect_many([text])[0]
 
-    def _predict(self, chunks):
+    def _predict(self, chunks, threshold=None):
         import torch
 
+        thr = self.threshold if threshold is None else threshold
         with torch.inference_mode():
             return self.model.batch_extract_entities(
                 chunks, list(self.labels), batch_size=self.batch_size,
-                threshold=self.threshold, include_spans=True, include_confidence=True,
+                threshold=thr, include_spans=True, include_confidence=True,
             )
 
-    def detect_many(self, texts: list[str]) -> list[list[Span]]:
+    def _extract_raw(self, texts: list[str], threshold: float | None = None):
+        thr = self.threshold if threshold is None else threshold
         result = [[] for _ in texts]
         jobs = [(i, start, chunk) for i, text in enumerate(texts)
                 if text.strip() and (self.select is None or self.select(text))
@@ -108,7 +110,7 @@ class GlinerDetector:
         jobs.sort(key=lambda job: len(job[2]))
         for pos in range(0, len(jobs), self.batch_size):
             batch = jobs[pos:pos+self.batch_size]
-            rows = self._predict([chunk for _, _, chunk in batch])
+            rows = self._predict([chunk for _, _, chunk in batch], threshold=thr)
             for (i, start, chunk), row in zip(batch, rows, strict=True):
                 for label, entities in row["entities"].items():
                     if label not in self.labels:
@@ -116,11 +118,28 @@ class GlinerDetector:
                     for entity in entities:
                         a, b = entity["start"], entity["end"]
                         score = float(entity["confidence"])
-                        if not self.threshold <= score <= 1 or not 0 <= a < b <= len(chunk):
+                        if not thr <= score <= 1 or not 0 <= a < b <= len(chunk):
                             continue
                         left = start > 0 and not chunk[:a].strip()
                         right = start + len(chunk) < len(texts[i]) and not chunk[b:].strip()
                         span = Span(start + a, start + b, self.labels[label], score, "gliner")
                         result[i].append((span, left, right))
+        return result
+
+    def detect_many(self, texts: list[str]) -> list[list[Span]]:
+        cache = getattr(self, "_single_pass_cache", None)
+        if cache is not None:
+            cached_texts, raw_items, cached_min_thr = cache
+            if (
+                len(cached_texts) == len(texts)
+                and tuple(texts) == cached_texts
+                and float(self.threshold) >= cached_min_thr
+            ):
+                thr = float(self.threshold)
+                return [
+                    [s for s in reconcile([item for item in items if item[0].confidence >= thr]) if supported(text, s)]
+                    for text, items in zip(texts, raw_items, strict=True)
+                ]
+        result = self._extract_raw(texts, self.threshold)
         return [[s for s in reconcile(items) if supported(text, s)]
                 for text, items in zip(texts, result, strict=True)]

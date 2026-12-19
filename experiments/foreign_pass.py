@@ -22,14 +22,14 @@ SIGNAL = re.compile(
 )
 
 
-def jobs(texts, mode, *, radius=100):
+def jobs(texts, mode, *, radius=100, window_filter=None):
     """Короткие окна пересекаются. Совпадения возвращаются к позициям исходной строки."""
     if mode not in {"full", "crop"} or not 0 < radius <= 300:
         raise ValueError("Неизвестный режим или размер контекста")
     for i, text in enumerate(texts):
         if mode == "full":
             for a, chunk in windows(text):
-                if chunk.strip():
+                if chunk.strip() and (window_filter is None or window_filter(chunk)):
                     yield i, a, chunk
             continue
         # Одинаковые срезы на коротких строках считаем один раз.
@@ -41,11 +41,11 @@ def jobs(texts, mode, *, radius=100):
                 yield i, a, text[a:b]
 
 
-def detect(model, texts, *, mode, batch_size=4, labels=None):
+def detect(model, texts, *, mode, batch_size=4, labels=None, window_filter=None):
     if batch_size < 1:
         raise ValueError("Пакет должен быть положительным")
     mapping = FASTINO if labels is None else labels
-    plan = sorted(jobs(texts, mode), key=lambda job: len(job[2]))
+    plan = sorted(jobs(texts, mode, window_filter=window_filter), key=lambda job: len(job[2]))
     proposals = [defaultdict(dict) for _ in texts]
     for pos in range(0, len(plan), batch_size):
         batch = plan[pos:pos+batch_size]
