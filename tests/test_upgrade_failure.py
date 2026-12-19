@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -11,6 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, Mock, patch
 
 import predict
+from experiments.upgrade import ResourceLoadError
 from pii.contracts import Box, Glyph, Page, Span
 
 
@@ -33,7 +35,7 @@ class FailureTests(unittest.TestCase):
         if lines is not None:
             (self.src / "text_input.jsonl").write_bytes(b"\n".join(lines))
         if images:
-            (self.src / "images").mkdir()
+            (self.src / "images").mkdir(exist_ok=True)
             for name in images:
                 (self.src / "images" / name).touch()
         stream = io.StringIO()
@@ -90,18 +92,89 @@ class FailureTests(unittest.TestCase):
     def test_optional_model_failed_load(self):
         self.detectors.return_value = [Mock()]
         self.build.side_effect = ValueError("нет весов")
-        with patch.object(predict.pipeline, "detect_many",
-                          return_value=[[Span(0, 1, "ИМЯ", .82)]]):
+        with (patch.dict(os.environ, {"PII_PROFILE": "upgrade"}),
+              patch.object(predict.pipeline, "detect_many",
+                           return_value=[[Span(0, 1, "ИМЯ", .82)]])):
             rows, _ = self.check_run([doc(2)], 1)
         self.assertEqual(rows[0]["entities"][0]["type"], "ИМЯ")
         self.assertIn("загрузка добавок", self.log)
+
+    def test_delivery_mode_stops_on_failed_resource_load(self):
+        self.detectors.return_value = [Mock()]
+        self.build.side_effect = ResourceLoadError("fastino", FileNotFoundError("скрытый"))
+        self.reader.read_pages.return_value = [Page(0, 1, 1)]
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PII_")}
+        for extra in ({}, {"PII_PROFILE": "release"}):
+            with (self.subTest(env=extra),
+                  patch.dict(os.environ, {**clean_env, **extra}, clear=True),
+                  patch.object(predict.pipeline, "detect_many") as core):
+                rows, pages = self.check_run([doc(2)], 1, ["a.png"])
+            self.assertEqual(rows, [])
+            self.assertEqual(pages, [])
+            core.assert_not_called()
+            self.assertIn("Остановка: ошибка загрузки (ресурсы поставки): ресурс «fastino» не загружен (FileNotFoundError)", self.log)
+            self.assertIn("Переход на резервный поиск отключён", self.log)
+            self.assertIn("загрузка ресурсов поставки: 1", self.log)
+            self.assertNotIn("загрузка добавок", self.log)
+
+    def test_delivery_mode_stops_with_real_build_missing_model(self):
+        self.detectors.return_value = [Mock()]
+        empty_models = self.src / "empty_models"
+        empty_models.mkdir()
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PII_")}
+        (self.src / "text_input.jsonl").write_bytes(doc(1))
+        stream = io.StringIO()
+        with (patch.dict(os.environ, clean_env, clear=True),
+              patch.object(predict, "MODELS", empty_models),
+              patch.object(predict, "build_detectors", self.detectors),
+              patch.object(predict.pipeline, "detect_many") as core,
+              redirect_stdout(stream), redirect_stderr(stream)):
+            status = predict.main(["--input", str(self.src), "--output", str(self.dst)])
+        log = stream.getvalue()
+        self.assertEqual(status, 1)
+        core.assert_not_called()
+        self.assertEqual((self.dst / "text_pred.jsonl").read_bytes(), b"")
+        self.assertIn("nym-pii-multilingual", log)
+        self.assertIn("Переход на резервный поиск отключён", log)
+
+    def test_delivery_mode_stops_on_ocr_load_error(self):
+        self.detectors.return_value = [Mock()]
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PII_")}
+        (self.src / "images").mkdir()
+        (self.src / "images" / "a.png").touch()
+        stream = io.StringIO()
+        with (patch.dict(os.environ, clean_env, clear=True),
+              patch.object(predict, "build_detectors", self.detectors),
+              patch.object(predict, "build_reader",
+                           side_effect=ResourceLoadError("OCR (small)", FileNotFoundError("скрытый"))),
+              redirect_stdout(stream), redirect_stderr(stream)):
+            status = predict.main(["--input", str(self.src), "--output", str(self.dst)])
+        log = stream.getvalue()
+        self.assertEqual(status, 1)
+        self.assertNotIn("скрытый", log)
+        self.assertEqual((self.dst / "img_pred.jsonl").read_bytes(), b"")
+        self.assertIn("модели OCR", log)
+        self.assertIn("OCR (small)", log)
+        self.assertIn("загрузка моделей OCR: 1", log)
+
+    def test_delivery_mode_stops_on_core_detector_load_error(self):
+        self.detectors.side_effect = ResourceLoadError("rubert-base-pii-ner", FileNotFoundError("скрытый"))
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PII_")}
+        with patch.dict(os.environ, clean_env, clear=True):
+            texts, pages = self.check_run([doc(1)], 1, ["a.png"])
+        self.assertEqual(texts, [])
+        self.assertEqual(pages, [])
+        self.assertIn("основные детекторы", self.log)
+        self.assertIn("rubert-base-pii-ner", self.log)
+        self.assertIn("загрузка детекторов: 1", self.log)
 
     def test_pages_and_files_after_errors(self):
         self.build.side_effect = RuntimeError("скрытый")
         self.reader.read_pages.side_effect = [
             RuntimeError("скрытый"), [Page(0, 1, 1), Page(1, 0, 0), Page(2, 1, 1)], [Page(0, 1, 1)]
         ]
-        with (patch.object(predict.pipeline, "detect_page", return_value=[Span(0, 1, "ИМЯ", .8)]),
+        with (patch.dict(os.environ, {"PII_PROFILE": "upgrade"}),
+              patch.object(predict.pipeline, "detect_page", return_value=[Span(0, 1, "ИМЯ", .8)]),
               patch.object(predict.pipeline, "project", side_effect=[
                   RuntimeError("скрытый"), [Box((0, 0, 1, 1), "ИМЯ", .8)], []
               ])):

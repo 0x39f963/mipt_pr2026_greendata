@@ -42,23 +42,60 @@ def use_gpu() -> bool:
 
 
 def build_detectors() -> list:
+    from experiments.upgrade import ResourceLoadError
     from pii.ner import GlinerDetector, RubertDetector
     from pii.rules import RuleDetector
 
     device = "cuda" if use_gpu() else "cpu"
     if os.getenv("PII_GUARD_PROFILE") not in (None, "", "standard"):
         raise ValueError("Для рабочего конвейера нужен стандартный набор меток Guard")
+    try:
+        rubert = RubertDetector(str(MODELS / "rubert-base-pii-ner"), device=device)
+    except Exception as exc:
+        raise ResourceLoadError("rubert-base-pii-ner", exc) from exc
+    try:
+        guard = GlinerDetector(str(MODELS / "gliner-guard-omni"), device=device)
+    except Exception as exc:
+        raise ResourceLoadError("gliner-guard-omni", exc) from exc
     return [
         RuleDetector(),
-        RubertDetector(str(MODELS / "rubert-base-pii-ner"), device=device),
-        Without(GlinerDetector(str(MODELS / "gliner-guard-omni"), device=device), SKIP_FROM_GLINER),
+        rubert,
+        Without(guard, SKIP_FROM_GLINER),
     ]
 
 
 def build_reader():
+    from experiments.upgrade import ResourceLoadError
     from pii.pages import PageReader
 
-    return PageReader(str(MODELS), size=os.environ.get("PII_OCR", "small"), use_gpu=use_gpu())
+    size = os.environ.get("PII_OCR", "small")
+    try:
+        return PageReader(str(MODELS), size=size, use_gpu=use_gpu())
+    except Exception as exc:
+        raise ResourceLoadError(f"OCR ({size})", exc) from exc
+
+
+class _DeliveryLoadStop(RuntimeError):
+    """Остановка программы при сбое загрузки обязательной модели или ресурса в режиме поставки."""
+
+
+def _report_load_error(stage: str, exc: Exception) -> None:
+    from experiments.upgrade import ResourceLoadError
+
+    if isinstance(exc, ResourceLoadError):
+        detail = exc.public_message
+    elif isinstance(exc, ValueError) and any(
+        marker in str(exc)
+        for marker in ("PII_", "режиме поставки", "профиль", "метк", "ресурс", "ступень")
+    ):
+        detail = str(exc)
+    else:
+        detail = type(exc).__name__
+    print(
+        f"Остановка: ошибка загрузки ({stage}): {detail}. "
+        "Переход на резервный поиск отключён.",
+        file=sys.stderr,
+    )
 
 
 def batched(items, size):
@@ -132,11 +169,16 @@ def _texts(src, detectors, failures):
     path = src / "text_input.jsonl"
     if not path.exists():
         return
-    from experiments.upgrade import build
+    from experiments.upgrade import build, is_delivery_profile
+    strict = is_delivery_profile()
     reserve = _CoreSearch(detectors)
     try:
         search = build(detectors, MODELS)
-    except Exception:
+    except Exception as exc:
+        if strict:
+            _report_load_error("ресурсы поставки", exc)
+            failures["загрузка ресурсов поставки"] += 1
+            raise _DeliveryLoadStop() from exc
         if not detectors:
             raise
         failures["загрузка добавок"] += 1
@@ -203,7 +245,15 @@ def _images(src, detectors, failures):
     files = image_files(src, failures)
     if not files:
         return
-    reader = build_reader()
+    from experiments.upgrade import is_delivery_profile
+    try:
+        reader = build_reader()
+    except Exception as exc:
+        if is_delivery_profile():
+            _report_load_error("модели OCR", exc)
+            failures["загрузка моделей OCR"] += 1
+            raise _DeliveryLoadStop() from exc
+        raise
     lost = 0
     for path in files:
         for page in _pages(reader, path, failures):
@@ -237,12 +287,16 @@ def _records(process, src, detectors, failures, stage):
     # Ошибки записи остаются снаружи, чтобы не опубликовать оборванную строку.
     try:
         yield from process(src, detectors, failures)
+    except _DeliveryLoadStop:
+        raise
     except Exception:
         failures[stage] += 1
 
 
 def run(src: Path, dst: Path) -> int:
     # Если выходной путь вложен во входной, mkdir создаст оба каталога.
+    from experiments.upgrade import is_delivery_profile
+    strict = is_delivery_profile()
     input_ok = src.is_dir()
     dst.mkdir(parents=True, exist_ok=True)
     outputs = ((dst / "text_pred.jsonl", _texts, "обработка текстов"),
@@ -261,7 +315,9 @@ def run(src: Path, dst: Path) -> int:
     else:
         try:
             detectors = build_detectors()
-        except Exception:
+        except Exception as exc:
+            if strict:
+                _report_load_error("основные детекторы", exc)
             failures["загрузка детекторов"] += 1
 
     # После сбоя обработки публикуем только полные строки. Временные файлы на том же диске.
@@ -273,6 +329,8 @@ def run(src: Path, dst: Path) -> int:
                     if detectors is not None:
                         out.writelines(_records(process, src, detectors, failures, stage))
                 os.replace(partial, path)
+            except _DeliveryLoadStop:
+                break
             except OSError:
                 failures["запись результата"] += 1
     if failures:
