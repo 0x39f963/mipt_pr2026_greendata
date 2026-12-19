@@ -1,0 +1,19 @@
+check,unit,denominator,count,extra_a,extra_b,notes
+t10_label_agreement,case,320,315,,,1600 distinct cases and 320 repeats
+t10_cause_agreement,case,320,289,,,selected errors only
+t10_needs_agreement,case,320,275,,,selected errors only
+t11_strict_doc,document,2000,1881,,,same set of type and offsets
+t11_strict_span,field,,12601,101,87,exact type and offsets
+t11_iou_span,field,,12624,78,64,same type and IoU >= 0.5
+t11_a_gold,field,4165,4127,56,38,only_a is FP and only_b is FN against partial gold
+t11_b_gold,field,4165,4127,42,38,only_a is FP and only_b is FN against partial gold
+t11_shared_miss,field,38,38,,,same known misses including 18 IPv4 and 9 URL
+t11_shared_outside,field,12624,8354,,,unverified outside mask
+t11_side_uncertain,field,142,132,,,one-sided low confidence
+t11_side_ogrnip,field,142,22,,,15 digits with OGRNIP context - quarantine
+t10_t11_overlap,distinct_text,,61,,,36 first plus 25 second vs active T11 packs
+t10_t11_reserve_overlap,distinct_text,,2,,,reserve 41-46 not annotated
+old_split_to_t2_changed,document,,101,,,old train or val in two input corpora - 21 moved to test - pack membership unknown
+release_order_span_parity,document,100,99,,,one missing organization - no attribution
+release_confidence_drift,document,99,6,,,2 over 0.0005 - max 0.002
+f30_self_parity,document,300,295,,,one type and four composition differences

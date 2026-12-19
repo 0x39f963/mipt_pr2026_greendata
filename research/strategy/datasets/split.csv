@@ -1,0 +1,7 @@
+part,documents,families
+exclude,37128,20
+golden,1588,1
+regression_control,100,1
+test,10079,33
+train,60214,31
+val,9001,28

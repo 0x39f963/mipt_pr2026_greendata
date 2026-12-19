@@ -1,0 +1,357 @@
+type,kind,cause,needs,label_ok,evaluations
+COOKIE,boundary,boundary_rule,слово,да,2
+COOKIE,extra,role_confusion,смысл фразы,да,20
+COOKIE,miss,cue_far,слово,да,4
+COOKIE,miss,cue_unknown_synonym,слово,да,5
+COOKIE,miss,cue_unknown_synonym,смысл фразы,да,2
+COOKIE,miss,label_doubtful,не определить,сомнительно,1
+COOKIE,miss,label_doubtful,смысл фразы,сомнительно,1
+COOKIE,miss,label_wrong,смысл фразы,нет,1
+COOKIE,miss,neighbor_needed,сосед,да,1
+COOKIE,miss,no_cue_word,слово,да,1
+COOKIE,miss,no_cue_word,смысл фразы,да,4
+COOKIE,miss,no_cue_word,сосед,да,1
+COOKIE,miss,table,заголовок,да,1
+COOKIE,miss,value_form,заголовок,да,1
+COOKIE,miss,value_form,слово,да,21
+COOKIE,swap,role_confusion,слово,да,1
+COOKIE,swap,role_confusion,сосед,да,1
+EMAIL,extra,role_confusion,смысл фразы,да,21
+IP,extra,label_wrong,слово,нет,2
+IP,extra,label_wrong,смысл фразы,нет,7
+IP,extra,label_wrong,сосед,нет,1
+IP,extra,role_confusion,слово,да,1
+IP,extra,role_confusion,смысл фразы,да,10
+IP,miss,cue_unknown_synonym,слово,да,3
+IP,miss,label_wrong,смысл фразы,нет,6
+IP,miss,value_form,слово,да,5
+IP,miss,value_form,смысл фразы,да,1
+MAC,extra,role_confusion,слово,да,2
+MAC,extra,role_confusion,смысл фразы,да,4
+SWIFT,extra,role_confusion,слово,да,2
+SWIFT,extra,role_confusion,смысл фразы,да,1
+SWIFT,miss,cue_far,слово,да,3
+SWIFT,miss,cue_far,смысл фразы,да,9
+SWIFT,miss,cue_unknown_synonym,слово,да,3
+SWIFT,miss,cue_unknown_synonym,смысл фразы,да,3
+SWIFT,miss,neighbor_needed,сосед,да,5
+SWIFT,miss,no_cue_word,смысл фразы,да,3
+SWIFT,miss,no_cue_word,сосед,да,1
+SWIFT,miss,table,заголовок,да,6
+SWIFT,miss,value_form,предыдущая реплика,да,1
+SWIFT,miss,value_form,слово,да,2
+SWIFT,miss,value_form,смысл фразы,да,2
+SWIFT,miss,value_form,сосед,да,2
+SWIFT,swap,neighbor_needed,сосед,да,1
+SWIFT,swap,role_confusion,слово,да,4
+URL,boundary,boundary_rule,смысл фразы,да,16
+URL,boundary,label_wrong,смысл фразы,нет,8
+URL,boundary,value_form,смысл фразы,да,3
+URL,extra,label_doubtful,смысл фразы,сомнительно,1
+URL,extra,label_wrong,слово,нет,2
+URL,extra,label_wrong,смысл фразы,нет,4
+URL,extra,role_confusion,слово,да,7
+URL,extra,role_confusion,смысл фразы,да,26
+URL,extra,role_confusion,сосед,да,2
+URL,miss,label_wrong,не определить,нет,1
+URL,miss,label_wrong,смысл фразы,нет,4
+URL,miss,value_form,слово,да,7
+URL,miss,value_form,смысл фразы,да,5
+URL,miss,value_form,сосед,да,1
+БИК,extra,role_confusion,предыдущая реплика,да,2
+БИК,extra,role_confusion,слово,да,3
+БИК,extra,role_confusion,смысл фразы,да,3
+БИК,miss,cue_far,слово,да,2
+БИК,miss,cue_far,смысл фразы,да,5
+БИК,miss,cue_unknown_synonym,слово,да,3
+БИК,miss,cue_unknown_synonym,смысл фразы,да,3
+БИК,miss,dialogue,предыдущая реплика,да,1
+БИК,miss,neighbor_needed,сосед,да,4
+БИК,miss,no_cue_word,смысл фразы,да,3
+БИК,miss,no_cue_word,сосед,да,1
+БИК,miss,role_confusion,смысл фразы,да,1
+БИК,miss,table,заголовок,да,6
+БИК,miss,table,смысл фразы,да,1
+БИК,miss,value_form,заголовок,да,1
+БИК,miss,value_form,предыдущая реплика,да,1
+БИК,miss,value_form,слово,да,3
+БИК,miss,value_form,смысл фразы,да,1
+БИК,swap,role_confusion,заголовок,да,1
+БИК,swap,role_confusion,слово,да,1
+БИК,swap,value_form,предыдущая реплика,да,1
+БИК,swap,value_form,смысл фразы,да,1
+ВУ_НОМЕР,miss,cue_far,слово,да,3
+ВУ_НОМЕР,miss,cue_far,смысл фразы,да,4
+ВУ_НОМЕР,miss,cue_unknown_synonym,слово,да,3
+ВУ_НОМЕР,miss,cue_unknown_synonym,смысл фразы,да,1
+ВУ_НОМЕР,miss,dialogue,предыдущая реплика,да,3
+ВУ_НОМЕР,miss,impossible,не определить,сомнительно,8
+ВУ_НОМЕР,miss,neighbor_needed,сосед,да,2
+ВУ_НОМЕР,miss,role_confusion,смысл фразы,да,1
+ВУ_НОМЕР,miss,value_form,предыдущая реплика,да,1
+ВУ_НОМЕР,miss,value_form,слово,да,7
+ВУ_НОМЕР,miss,value_form,смысл фразы,да,10
+ВУ_НОМЕР,miss,value_form,сосед,да,1
+ВУ_НОМЕР,swap,role_confusion,слово,да,4
+ГЕОЛОКАЦИЯ,extra,role_confusion,заголовок,да,1
+ГЕОЛОКАЦИЯ,extra,role_confusion,слово,да,5
+ГЕОЛОКАЦИЯ,extra,role_confusion,смысл фразы,да,7
+ГОРОД,boundary,boundary_rule,слово,да,3
+ГОРОД,boundary,boundary_rule,смысл фразы,да,1
+ГОРОД,extra,boundary_rule,сосед,да,1
+ГОРОД,extra,role_confusion,предыдущая реплика,да,1
+ГОРОД,extra,role_confusion,слово,да,13
+ГОРОД,extra,role_confusion,смысл фразы,да,25
+ГОРОД,extra,role_confusion,сосед,да,2
+ГОРОД,miss,neighbor_needed,сосед,да,1
+ГОРОД,miss,value_form,слово,да,1
+ДАТА_РОЖДЕНИЯ,boundary,boundary_rule,слово,да,3
+ДАТА_РОЖДЕНИЯ,boundary,boundary_rule,смысл фразы,да,2
+ДАТА_РОЖДЕНИЯ,extra,label_wrong,слово,нет,8
+ДАТА_РОЖДЕНИЯ,extra,role_confusion,слово,да,2
+ДАТА_РОЖДЕНИЯ,miss,cue_far,слово,да,1
+ДАТА_РОЖДЕНИЯ,miss,cue_far,смысл фразы,да,5
+ДАТА_РОЖДЕНИЯ,miss,cue_unknown_synonym,слово,да,3
+ДАТА_РОЖДЕНИЯ,miss,cue_unknown_synonym,смысл фразы,да,1
+ДАТА_РОЖДЕНИЯ,miss,dialogue,предыдущая реплика,да,4
+ДАТА_РОЖДЕНИЯ,miss,impossible,не определить,сомнительно,2
+ДАТА_РОЖДЕНИЯ,miss,neighbor_needed,сосед,да,3
+ДАТА_РОЖДЕНИЯ,miss,no_cue_word,смысл фразы,да,1
+ДАТА_РОЖДЕНИЯ,miss,value_form,слово,да,10
+ДАТА_РОЖДЕНИЯ,miss,value_form,смысл фразы,да,3
+ДОЛЖНОСТЬ,boundary,boundary_rule,смысл фразы,да,23
+ДОЛЖНОСТЬ,boundary,label_doubtful,смысл фразы,сомнительно,8
+ДОЛЖНОСТЬ,boundary,label_wrong,смысл фразы,нет,1
+ДОЛЖНОСТЬ,extra,label_doubtful,смысл фразы,сомнительно,3
+ДОЛЖНОСТЬ,extra,label_wrong,слово,нет,2
+ДОЛЖНОСТЬ,extra,label_wrong,смысл фразы,нет,4
+ДОЛЖНОСТЬ,extra,role_confusion,смысл фразы,да,13
+ДОЛЖНОСТЬ,extra,role_confusion,сосед,да,3
+ДОЛЖНОСТЬ,extra,table,заголовок,да,1
+ДОЛЖНОСТЬ,miss,cue_far,слово,да,5
+ДОЛЖНОСТЬ,miss,cue_far,смысл фразы,да,1
+ДОЛЖНОСТЬ,miss,cue_unknown_synonym,слово,да,14
+ДОЛЖНОСТЬ,miss,label_doubtful,смысл фразы,сомнительно,18
+ДОЛЖНОСТЬ,miss,label_wrong,не определить,нет,1
+ДОЛЖНОСТЬ,miss,label_wrong,смысл фразы,нет,8
+ДОЛЖНОСТЬ,miss,neighbor_needed,сосед,да,11
+ДОЛЖНОСТЬ,miss,no_cue_word,смысл фразы,да,143
+ДОЛЖНОСТЬ,miss,no_cue_word,сосед,да,7
+ДОЛЖНОСТЬ,miss,value_form,слово,да,7
+ДОЛЖНОСТЬ,miss,value_form,смысл фразы,да,3
+ДОЛЖНОСТЬ,miss,value_form,сосед,да,1
+ДОЛЖНОСТЬ,swap,role_confusion,смысл фразы,да,4
+ЗАРПЛАТА,boundary,boundary_rule,слово,да,11
+ЗАРПЛАТА,boundary,boundary_rule,смысл фразы,да,56
+ЗАРПЛАТА,boundary,label_wrong,слово,нет,1
+ЗАРПЛАТА,boundary,label_wrong,смысл фразы,нет,2
+ЗАРПЛАТА,extra,label_wrong,смысл фразы,нет,1
+ЗАРПЛАТА,extra,role_confusion,слово,да,1
+ЗАРПЛАТА,extra,role_confusion,смысл фразы,да,7
+ЗАРПЛАТА,miss,cue_far,слово,да,23
+ЗАРПЛАТА,miss,cue_far,смысл фразы,да,3
+ЗАРПЛАТА,miss,cue_unknown_synonym,слово,да,70
+ЗАРПЛАТА,miss,cue_unknown_synonym,смысл фразы,да,7
+ЗАРПЛАТА,miss,dialogue,предыдущая реплика,да,2
+ЗАРПЛАТА,miss,dialogue,смысл фразы,да,1
+ЗАРПЛАТА,miss,impossible,не определить,сомнительно,1
+ЗАРПЛАТА,miss,label_doubtful,не определить,сомнительно,2
+ЗАРПЛАТА,miss,label_doubtful,слово,сомнительно,3
+ЗАРПЛАТА,miss,label_doubtful,смысл фразы,сомнительно,6
+ЗАРПЛАТА,miss,label_wrong,слово,нет,2
+ЗАРПЛАТА,miss,label_wrong,смысл фразы,нет,5
+ЗАРПЛАТА,miss,no_cue_word,смысл фразы,да,14
+ЗАРПЛАТА,miss,value_form,слово,да,26
+ЗАРПЛАТА,miss,value_form,смысл фразы,да,31
+ЗАРПЛАТА,swap,value_form,смысл фразы,да,1
+КАРТА_CVV,miss,cue_far,слово,да,2
+КАРТА_CVV,miss,cue_far,смысл фразы,да,1
+КАРТА_CVV,miss,cue_unknown_synonym,слово,да,4
+КАРТА_CVV,miss,cue_unknown_synonym,смысл фразы,да,10
+КАРТА_CVV,miss,cue_unknown_synonym,сосед,да,1
+КАРТА_CVV,miss,label_doubtful,не определить,сомнительно,2
+КАРТА_CVV,miss,label_doubtful,смысл фразы,сомнительно,5
+КАРТА_CVV,miss,label_wrong,не определить,нет,1
+КАРТА_CVV,miss,label_wrong,смысл фразы,нет,3
+КАРТА_CVV,miss,neighbor_needed,сосед,да,3
+КАРТА_CVV,miss,no_cue_word,смысл фразы,да,1
+КАРТА_CVV,miss,table,заголовок,да,6
+КАРТА_CVV,miss,value_form,предыдущая реплика,да,1
+КАРТА_CVV,miss,value_form,слово,да,1
+КАРТА_CVV,miss,value_form,смысл фразы,да,6
+КАРТА_CVV,swap,impossible,не определить,сомнительно,1
+КАРТА_PAN,extra,role_confusion,слово,да,30
+КАРТА_PAN,extra,role_confusion,смысл фразы,да,12
+КАРТА_PAN,extra,role_confusion,сосед,да,10
+КАРТА_PIN,extra,role_confusion,слово,да,1
+КАРТА_PIN,miss,cue_far,смысл фразы,да,3
+КАРТА_PIN,miss,cue_unknown_synonym,слово,да,6
+КАРТА_PIN,miss,cue_unknown_synonym,смысл фразы,да,3
+КАРТА_PIN,miss,dialogue,предыдущая реплика,да,1
+КАРТА_PIN,miss,label_doubtful,смысл фразы,сомнительно,8
+КАРТА_PIN,miss,label_wrong,слово,нет,2
+КАРТА_PIN,miss,label_wrong,смысл фразы,нет,2
+КАРТА_PIN,miss,neighbor_needed,сосед,да,1
+КАРТА_PIN,miss,no_cue_word,смысл фразы,да,5
+КАРТА_PIN,miss,table,заголовок,да,2
+КАРТА_PIN,miss,value_form,слово,да,10
+КАРТА_PIN,miss,value_form,смысл фразы,да,4
+КАРТА_СРОК,extra,role_confusion,предыдущая реплика,да,1
+КАРТА_СРОК,extra,role_confusion,смысл фразы,да,8
+КАРТА_СРОК,miss,cue_far,смысл фразы,да,10
+КАРТА_СРОК,miss,cue_unknown_synonym,слово,да,8
+КАРТА_СРОК,miss,cue_unknown_synonym,смысл фразы,да,2
+КАРТА_СРОК,miss,dialogue,предыдущая реплика,да,2
+КАРТА_СРОК,miss,impossible,не определить,сомнительно,5
+КАРТА_СРОК,miss,label_doubtful,не определить,сомнительно,1
+КАРТА_СРОК,miss,label_doubtful,смысл фразы,сомнительно,1
+КАРТА_СРОК,miss,table,заголовок,да,2
+КАРТА_СРОК,miss,value_form,слово,да,3
+КАРТА_СРОК,miss,value_form,смысл фразы,да,5
+ЛОГИН,boundary,boundary_rule,слово,да,1
+ЛОГИН,extra,role_confusion,смысл фразы,да,7
+ЛОГИН,extra,role_confusion,сосед,да,1
+ЛОГИН,extra,table,заголовок,да,2
+ЛОГИН,miss,cue_far,слово,да,3
+ЛОГИН,miss,cue_far,смысл фразы,да,1
+ЛОГИН,miss,cue_unknown_synonym,слово,да,15
+ЛОГИН,miss,cue_unknown_synonym,смысл фразы,да,1
+ЛОГИН,miss,dialogue,предыдущая реплика,да,4
+ЛОГИН,miss,label_doubtful,не определить,сомнительно,1
+ЛОГИН,miss,no_cue_word,заголовок,да,1
+ЛОГИН,miss,no_cue_word,смысл фразы,да,3
+ЛОГИН,miss,table,заголовок,да,4
+ЛОГИН,miss,value_form,смысл фразы,да,1
+ЛОГИН,swap,no_cue_word,смысл фразы,да,1
+ЛОГИН,swap,role_confusion,заголовок,да,1
+ЛОГИН,swap,role_confusion,смысл фразы,да,1
+МЕСТО_РОЖДЕНИЯ,extra,label_wrong,слово,нет,2
+МЕСТО_РОЖДЕНИЯ,miss,cue_far,слово,да,1
+МЕСТО_РОЖДЕНИЯ,miss,cue_far,смысл фразы,да,4
+МЕСТО_РОЖДЕНИЯ,miss,cue_unknown_synonym,слово,да,2
+МЕСТО_РОЖДЕНИЯ,miss,cue_unknown_synonym,смысл фразы,да,1
+МЕСТО_РОЖДЕНИЯ,miss,dialogue,предыдущая реплика,да,5
+МЕСТО_РОЖДЕНИЯ,miss,impossible,не определить,сомнительно,2
+МЕСТО_РОЖДЕНИЯ,miss,neighbor_needed,сосед,да,3
+МЕСТО_РОЖДЕНИЯ,miss,role_confusion,слово,да,19
+МЕСТО_РОЖДЕНИЯ,miss,role_confusion,смысл фразы,да,3
+МЕСТО_РОЖДЕНИЯ,miss,table,заголовок,да,1
+МЕСТО_РОЖДЕНИЯ,swap,dialogue,предыдущая реплика,да,1
+МЕСТО_РОЖДЕНИЯ,swap,role_confusion,слово,да,4
+МЕСТОПОЛОЖЕНИЕ,boundary,boundary_rule,смысл фразы,да,2
+МЕСТОПОЛОЖЕНИЕ,extra,boundary_rule,смысл фразы,да,15
+МЕСТОПОЛОЖЕНИЕ,extra,boundary_rule,сосед,да,10
+МЕСТОПОЛОЖЕНИЕ,extra,no_cue_word,смысл фразы,да,1
+МЕСТОПОЛОЖЕНИЕ,extra,role_confusion,предыдущая реплика,да,1
+МЕСТОПОЛОЖЕНИЕ,extra,role_confusion,слово,да,4
+МЕСТОПОЛОЖЕНИЕ,extra,role_confusion,смысл фразы,да,6
+МЕСТОПОЛОЖЕНИЕ,extra,role_confusion,сосед,да,4
+МЕСТОПОЛОЖЕНИЕ,miss,label_doubtful,смысл фразы,сомнительно,1
+МЕСТОПОЛОЖЕНИЕ,miss,value_form,слово,да,1
+МЕСТОПОЛОЖЕНИЕ,swap,label_doubtful,смысл фразы,сомнительно,1
+МЕСТОПОЛОЖЕНИЕ,swap,role_confusion,смысл фразы,да,2
+ОГРН,extra,role_confusion,слово,да,6
+ОГРН,extra,role_confusion,смысл фразы,да,3
+ОГРН,miss,table,заголовок,да,12
+ОГРН,miss,value_form,заголовок,да,5
+ОРГАНИЗАЦИЯ,boundary,boundary_rule,слово,да,1
+ОРГАНИЗАЦИЯ,extra,label_doubtful,смысл фразы,сомнительно,1
+ОРГАНИЗАЦИЯ,extra,label_wrong,слово,нет,1
+ОРГАНИЗАЦИЯ,extra,role_confusion,слово,да,2
+ОРГАНИЗАЦИЯ,extra,role_confusion,смысл фразы,да,4
+ОРГАНИЗАЦИЯ,miss,cue_unknown_synonym,слово,да,14
+ОРГАНИЗАЦИЯ,miss,dialogue,предыдущая реплика,да,1
+ОРГАНИЗАЦИЯ,miss,label_doubtful,смысл фразы,сомнительно,1
+ОРГАНИЗАЦИЯ,miss,label_wrong,слово,нет,1
+ОРГАНИЗАЦИЯ,miss,no_cue_word,смысл фразы,да,6
+ОРГАНИЗАЦИЯ,miss,role_confusion,слово,да,4
+ОРГАНИЗАЦИЯ,miss,role_confusion,смысл фразы,да,1
+ОРГАНИЗАЦИЯ,miss,role_confusion,сосед,да,2
+ОРГАНИЗАЦИЯ,miss,value_form,слово,да,4
+ОРГАНИЗАЦИЯ,miss,value_form,смысл фразы,да,1
+ОРГАНИЗАЦИЯ,swap,role_confusion,слово,да,2
+ОРГАНИЗАЦИЯ,swap,role_confusion,смысл фразы,да,2
+ОТРАСЛЬ,boundary,boundary_rule,смысл фразы,да,5
+ОТРАСЛЬ,miss,cue_far,смысл фразы,да,3
+ОТРАСЛЬ,miss,cue_unknown_synonym,слово,да,6
+ОТРАСЛЬ,miss,cue_unknown_synonym,смысл фразы,да,6
+ОТРАСЛЬ,miss,dialogue,предыдущая реплика,да,2
+ОТРАСЛЬ,miss,label_doubtful,смысл фразы,сомнительно,3
+ОТРАСЛЬ,miss,no_cue_word,смысл фразы,да,15
+ОТРАСЛЬ,miss,table,заголовок,да,6
+ОТРАСЛЬ,miss,value_form,смысл фразы,да,1
+ОТРАСЛЬ,swap,role_confusion,слово,да,1
+ПАРОЛЬ,boundary,boundary_rule,смысл фразы,да,8
+ПАРОЛЬ,boundary,label_wrong,слово,нет,1
+ПАРОЛЬ,boundary,label_wrong,смысл фразы,нет,3
+ПАРОЛЬ,boundary,value_form,слово,да,1
+ПАРОЛЬ,extra,no_cue_word,слово,да,9
+ПАРОЛЬ,extra,role_confusion,слово,да,2
+ПАРОЛЬ,extra,role_confusion,смысл фразы,да,61
+ПАРОЛЬ,miss,cue_far,слово,да,4
+ПАРОЛЬ,miss,cue_far,смысл фразы,да,9
+ПАРОЛЬ,miss,cue_unknown_synonym,слово,да,10
+ПАРОЛЬ,miss,cue_unknown_synonym,смысл фразы,да,1
+ПАРОЛЬ,miss,dialogue,предыдущая реплика,да,1
+ПАРОЛЬ,miss,label_doubtful,смысл фразы,сомнительно,1
+ПАРОЛЬ,miss,label_wrong,слово,нет,1
+ПАРОЛЬ,miss,neighbor_needed,сосед,да,3
+ПАРОЛЬ,miss,table,заголовок,да,9
+ПАРОЛЬ,miss,value_form,слово,да,13
+ПАРОЛЬ,swap,cue_unknown_synonym,слово,да,1
+ПАРОЛЬ,swap,role_confusion,смысл фразы,да,1
+ПАРОЛЬ,swap,value_form,смысл фразы,да,1
+ПАСПОРТ_КЕМ_ВЫДАН,boundary,boundary_rule,слово,да,2
+ПАСПОРТ_КЕМ_ВЫДАН,boundary,boundary_rule,смысл фразы,да,4
+ПАСПОРТ_КЕМ_ВЫДАН,extra,label_doubtful,смысл фразы,сомнительно,1
+ПАСПОРТ_КЕМ_ВЫДАН,miss,cue_far,смысл фразы,да,7
+ПАСПОРТ_КЕМ_ВЫДАН,miss,cue_unknown_synonym,слово,да,1
+ПАСПОРТ_КЕМ_ВЫДАН,miss,cue_unknown_synonym,смысл фразы,да,9
+ПАСПОРТ_КЕМ_ВЫДАН,miss,dialogue,предыдущая реплика,да,2
+ПАСПОРТ_КЕМ_ВЫДАН,miss,impossible,не определить,сомнительно,1
+ПАСПОРТ_КЕМ_ВЫДАН,miss,label_doubtful,не определить,сомнительно,2
+ПАСПОРТ_КЕМ_ВЫДАН,miss,label_doubtful,смысл фразы,сомнительно,2
+ПАСПОРТ_КЕМ_ВЫДАН,miss,label_wrong,смысл фразы,нет,1
+ПАСПОРТ_КЕМ_ВЫДАН,miss,neighbor_needed,сосед,да,5
+ПАСПОРТ_КЕМ_ВЫДАН,miss,no_cue_word,смысл фразы,да,3
+ПАСПОРТ_КЕМ_ВЫДАН,miss,table,заголовок,да,2
+ПАСПОРТ_КЕМ_ВЫДАН,miss,value_form,слово,да,3
+ПАСПОРТ_КЕМ_ВЫДАН,miss,value_form,смысл фразы,да,3
+ПАСПОРТ_НОМЕР,miss,cue_far,заголовок,да,1
+ПАСПОРТ_НОМЕР,miss,cue_far,слово,да,5
+ПАСПОРТ_НОМЕР,miss,cue_far,смысл фразы,да,3
+ПАСПОРТ_НОМЕР,miss,cue_unknown_synonym,слово,да,5
+ПАСПОРТ_НОМЕР,miss,dialogue,предыдущая реплика,да,1
+ПАСПОРТ_НОМЕР,miss,impossible,не определить,сомнительно,1
+ПАСПОРТ_НОМЕР,miss,label_doubtful,не определить,сомнительно,1
+ПАСПОРТ_НОМЕР,miss,label_doubtful,смысл фразы,сомнительно,1
+ПАСПОРТ_НОМЕР,miss,neighbor_needed,сосед,да,11
+ПАСПОРТ_НОМЕР,miss,no_cue_word,смысл фразы,да,1
+ПАСПОРТ_НОМЕР,miss,value_form,предыдущая реплика,да,1
+ПАСПОРТ_НОМЕР,miss,value_form,слово,да,12
+ПАСПОРТ_НОМЕР,miss,value_form,сосед,да,5
+ТЕЛЕФОН,extra,role_confusion,слово,да,14
+ТЕЛЕФОН,extra,role_confusion,смысл фразы,да,14
+ТЕЛЕФОН,extra,role_confusion,сосед,да,4
+ТОКЕН,boundary,boundary_rule,слово,да,2
+ТОКЕН,boundary,boundary_rule,смысл фразы,да,11
+ТОКЕН,extra,boundary_rule,смысл фразы,да,2
+ТОКЕН,extra,boundary_rule,сосед,да,1
+ТОКЕН,extra,label_doubtful,слово,сомнительно,1
+ТОКЕН,extra,no_cue_word,слово,да,5
+ТОКЕН,extra,no_cue_word,смысл фразы,да,1
+ТОКЕН,extra,role_confusion,заголовок,да,1
+ТОКЕН,extra,role_confusion,слово,да,25
+ТОКЕН,extra,role_confusion,смысл фразы,да,50
+ТОКЕН,extra,role_confusion,сосед,да,2
+ТОКЕН,extra,table,заголовок,да,3
+ТОКЕН,miss,cue_far,заголовок,да,1
+ТОКЕН,miss,cue_far,слово,да,4
+ТОКЕН,miss,cue_far,смысл фразы,да,5
+ТОКЕН,miss,cue_unknown_synonym,слово,да,13
+ТОКЕН,miss,dialogue,предыдущая реплика,да,1
+ТОКЕН,miss,label_doubtful,слово,сомнительно,1
+ТОКЕН,miss,label_wrong,смысл фразы,нет,1
+ТОКЕН,miss,value_form,слово,да,20
+ТОКЕН,swap,label_wrong,заголовок,нет,1
+ЭСП,extra,role_confusion,сосед,да,11
