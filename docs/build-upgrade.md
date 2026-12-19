@@ -10,6 +10,7 @@
 | fastino | Все ресурсы upgrade, Fastino и expiry.json с исходным условием |
 | balanced | Те же файлы, что в fastino. Включены консервативная проверка срока и последовательность BALANCED |
 | candidate | Ресурсы balanced, веса industry.npz, [проверка отрасли](../experiments/industry.py) и [роли числа](../experiments/candidate.py). Модель OEG не используется |
+| release | Поставляемый профиль по умолчанию: те же ресурсы, что у candidate, плюс [проверки команды](../experiments/team_updates.py) (`combined`) и [фильтры AUDIT-15](../experiments/audit_updates.py) (`pan_guard2`; при `PII_DISABLE_PAN=1` — резерв `guard2`). Ошибка загрузки любого ресурса останавливает программу |
 | full | Все ресурсы fastino и OEG |
 | focused | Как full, с отключенным широким окном |
 
