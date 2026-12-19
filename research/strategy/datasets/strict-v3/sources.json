@@ -1,0 +1,884 @@
+[
+ {
+  "id": "src_d1_cbr_762p_pp",
+  "url": "https://www.cbr.ru/Queries/Acts/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура полей платежного поручения (форма 0401060, Положение Банка России от 29.06.2021 № 762-П): блоки банка плательщика и банка получателя, БИК и корреспондентский счет (train).",
+  "license_terms": "Официальный нормативный акт РФ (п. 6 ст. 1259 ГК РФ); используется только структура полей, текст не копировался.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_cbr_bik_ref",
+  "url": "https://cbr.ru/PSystem/payment_system/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Официальная структура 9-значного БИК РФ (код 04, код территории ОКАТО, условный номер подразделения Банка России, условный номер КО) и формат справочника участников расчетов (train).",
+  "license_terms": "Открытая техническая спецификация платежной системы Банка России; используются только правила формата, записи не копировались.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_hold_cbr_forms",
+  "url": "https://cbr.ru/s/newbik",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные карточки участников расчетов по структуре полей справочника БИК Банка России (holdout).",
+  "license_terms": "Открытая спецификация структуры справочника БИК РФ; текст и реальные записи не копировались, все значения вымышленные (CC0-1.0 для сгенерированных карточек).",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_hold_chat_notices",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные рабочие чаты о передаче реквизитов и тикеты техподдержки на проверку БИК (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0. Отдельный набор шаблонов и формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_hold_dir_export",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные реестры сверки корреспондентских счетов и комплаенс-заключения с упоминанием банков (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0. Отдельный набор шаблонов и формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_orig_clauses",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные пункты договоров, деловые письма о смене банковских реквизитов и свободные бухгалтерские заметки по сверке корр. счетов (train).",
+  "license_terms": "Original synthetic work, CC0-1.0. Все формулировки и значения вымышленные.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d1_orig_contracts",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные блоки реквизитов договоров поставки и услуг, шапки счетов на оплату, справки об организациях и пакеты CSV-сверки БИК и к/с (train).",
+  "license_terms": "Original synthetic work, CC0-1.0. Все названия банков, БИК (0491..0496, 0499) и корр. счета вымышленные.",
+  "copied_text": false,
+  "group": "d1"
+ },
+ {
+  "id": "src_d10_iso13616_9362_pay",
+  "url": "https://www.iso.org",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура международных банковских идентификаторов ISO 13616-1:2020 (IBAN: код страны ISO 3166-1, 2 контрольные цифры mod-97, национальный BBAN) и ISO 9362:2022 (BIC/SWIFT: 8 или 11 символов, признак тестового кода 0 на 8-й позиции) для train-семейств валютных контрактов, инвойсов и платежных заявок на русском языке.",
+  "license_terms": "Свободно воспроизводимая спецификация структуры полей; тексты документов полностью оригинальные, чужой текст не копировался. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_iso6709_geo",
+  "url": "https://www.iso.org/standard/75147.html",
+  "accessed_at": "2026-12-19",
+  "applicability": "Представление географических координат по ISO 6709:2022 (десятичные градусы с точкой/запятой, полушария и DMS) для train-семейств телеметрии курьеров, путевых листов, осмотров объектов и JSON/YAML-выгрузок.",
+  "license_terms": "Используются только общеизвестные правила записи координат широты и долготы, текст стандарта не копировался. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_original_holdout_ru",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Полностью оригинальные русскоязычные holdout-документы: банковская переписка по международным переводам, табличный реестр контрагентов, акты приемки площадок и диспетчерские сводки (IBAN, SWIFT, ГЕОЛОКАЦИЯ, IP).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_rfc2606_3986_url",
+  "url": "https://datatracker.ietf.org/doc/html/rfc2606",
+  "accessed_at": "2026-12-19",
+  "applicability": "Зарезервированные доменные имена RFC 2606 (example.com, example.org, example.net, .test, .example, .invalid, .localhost) и общий синтаксис URI по RFC 3986 для train-семейств деловых писем, баг-репортов и эксплуатационных инструкций.",
+  "license_terms": "IETF BCP / RFC (публичный технический стандарт); использованы только зарезервированные домены и правила URI, текст RFC не копировался. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_rfc3849_holdout_ops",
+  "url": "https://datatracker.ietf.org/doc/html/rfc3849",
+  "accessed_at": "2026-12-19",
+  "applicability": "Независимые holdout-сценарии (постмортемы инцидентов ИБ и чаты системных администраторов) с документационными IPv6/IPv4 по RFC 3849 и RFC 5737, MAC по RFC 7042/9542 и URL по RFC 2606.",
+  "license_terms": "IETF RFC (публичный технический стандарт); тексты сценариев полностью оригинальные и не пересекаются с train. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_rfc5737_3849_net",
+  "url": "https://datatracker.ietf.org/doc/html/rfc5737",
+  "accessed_at": "2026-12-19",
+  "applicability": "Зарезервированные документационные блоки IPv4 по RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), совместно с RFC 1918, RFC 6598, RFC 2544 и IPv6-префиксами RFC 3849/4193, для train-семейств тикетов ИТ-поддержки, логов маршрутизаторов и сетевой диагностики.",
+  "license_terms": "IETF RFC (публичный технический стандарт); использованы только зарезервированные диапазоны и синтаксис, текст RFC не копировался. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_rfc6761_holdout_docs",
+  "url": "https://datatracker.ietf.org/doc/html/rfc6761",
+  "accessed_at": "2026-12-19",
+  "applicability": "Независимый holdout-корпус внутренних вики-инструкций и регламентов подключения сервисов на базе специальных доменных имен RFC 6761 (.test, .example, .invalid, .localhost, .испытание).",
+  "license_terms": "IETF RFC (публичный технический стандарт); использованы только зарезервированные зоны, тексты полностью оригинальные. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d10_rfc7042_9542_mac",
+  "url": "https://datatracker.ietf.org/doc/html/rfc9542",
+  "accessed_at": "2026-12-19",
+  "applicability": "Диапазон документационных MAC-адресов 00:00:5E:00:53:00..FF по RFC 9542 (заменяет RFC 7042) и локально администрируемые unicast MAC (IEEE 802) для train-семейств инвентаризации коммутаторов, Wi-Fi-контроллеров и IoT-маяков.",
+  "license_terms": "IETF BCP / RFC (публичный технический стандарт); использованы только учебные префиксы и форматы разделителей, текст стандарта не копировался. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10"
+ },
+ {
+  "id": "src_d1a_fx_treasury",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные ведомости валютного контроля, строки платежного календаря казначейства и матрицы корреспондентских отношений (train, addendum для добора БИК).",
+  "license_terms": "Original synthetic work, CC0-1.0. Используются только вымышленные БИК диапазона 0497..0498 без пересечения с базовым пакетом d1.",
+  "copied_text": false,
+  "group": "d1_bik_addendum"
+ },
+ {
+  "id": "src_d1a_hold_audit_feed",
+  "url": "https://cbr.ru/PSystem/payment_system/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные диагностические журналы сверки маршрутов и листы выверки корреспондентских остатков по правилам формата 9-значного БИК Банка России (holdout, addendum).",
+  "license_terms": "Используются только открытые правила формата БИК платежной системы Банка России; записи и текст не копировались (CC0-1.0 для вымышленных журналов).",
+  "copied_text": false,
+  "group": "d1_bik_addendum"
+ },
+ {
+  "id": "src_d1a_hold_req_change",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные уведомления-дополнения к протоколам об обновлении маршрутного БИК (holdout, addendum для добора БИК).",
+  "license_terms": "Original synthetic work, CC0-1.0. Независимый набор формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d1_bik_addendum"
+ },
+ {
+  "id": "src_d1a_trade_finance",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные заявления на аккредитив, карточки реестра независимых гарантий и пакеты ERP-загрузки кодов БИК (train, addendum для добора БИК).",
+  "license_terms": "Original synthetic work, CC0-1.0. Все формулировки и значения вымышленные.",
+  "copied_text": false,
+  "group": "d1_bik_addendum"
+ },
+ {
+  "id": "src_d2_cbr_515_checksum",
+  "url": "https://www.garant.ru/products/ipo/prime/doc/12011030/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Алгоритм расчета и проверки контрольного ключа (9-й разряд) 20-значного банковского счета с весами 7, 1, 3 по связке с БИК (Письмо ЦБ РФ от 08.09.1997 N 515). Используется для train-семейств.",
+  "license_terms": "Официальный нормативный документ ЦБ РФ (ст. 1259 ГК РФ); заимствован только математический алгоритм контрольного ключа, текст не копировался.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_cbr_809p_accounts",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_436154/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура 20-значного номера лицевого счета и перечень балансовых счетов второго порядка (Положение Банка России от 24.11.2022 N 809-П): физлица (40817, 40820, 40823, 40824, 40826, 42301-42307, 42601-42607) и юрлица/ИП (40501-40507, 40601-40607, 40701-40707, 40802, 40807, 40821). Используется для train-семейств.",
+  "license_terms": "Официальный нормативный акт РФ (ст. 1259 ГК РФ); использованы только правила структуры счетов и кодов балансовых счетов, текст не копировался.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_fz161_esp_yoomoney",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_115625/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Терминология электронного средства платежа (ЭСП/КЭСП), порядок операций, приостановления и оспаривания переводов по Федеральному закону от 27.06.2011 N 161-ФЗ. Используется для train-семейств.",
+  "license_terms": "Официальный нормативный акт РФ (ст. 1259 ГК РФ); использована только терминология и сценарии операций, текст не копировался.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_original_synth_holdout",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные русскоязычные табличные реестры выплат, цепочки писем бухгалтерии и короткие чат-пары для отложенного контроля holdout.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_original_synth_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные русскоязычные шаблоны сверки мультивалютных кошельков (буквенный префикс [RPZEGUBK] + 12 цифр), переписки и минимальных контрастных пар для train.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_yookassa_payout_spec",
+  "url": "https://yookassa.ru/developers/api",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытое описание структуры полей JSON/API выплат, каналов оплаты, вебхуков и тикетов поддержки (holdout-семейства).",
+  "license_terms": "Публичная техническая документация API; использована только структура полей, примеры и тексты не копировались.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d2_yoomoney_wallet_spec",
+  "url": "https://yoomoney.ru/docs/wallet/user-account/account-info",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытое описание формата номера электронного кошелька с префиксом 41001 (11-16 цифр) и полей операций пополнения/вывода. Используется для train-семейств.",
+  "license_terms": "Публичная техническая документация API; использована только спецификация формата номера счета, примеры и тексты не копировались.",
+  "copied_text": false,
+  "group": "d2"
+ },
+ {
+  "id": "src_d3_iso7813_card_expiry",
+  "url": "https://en.wikipedia.org/wiki/ISO/IEC_7813",
+  "accessed_at": "2026-12-19",
+  "applicability": "Описание визуального формата срока действия платежной карты по ISO/IEC 7813 (MM/YY, MM-YY, допустимые месяцы 01–12) для holdout-семейств d3_ho_embossed_card_note_v1 и d3_ho_renewal_expiry_notice_v1.",
+  "license_terms": "Справочный обзор формата ISO/IEC 7813 (текст Википедии CC BY-SA 4.0); заимствовано только правило формата MM/YY без копирования текста.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d3_original_holdout_dialogs",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные расшифровки обращений в контакт-центр и личные черновики-напоминания с контрастными небанковскими кодами (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d3_original_holdout_ops",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные структурированные выгрузки JSON/таблицы/заявки и служебные памятки по корпоративным картам с жесткими отрицательными контролями (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d3_original_train_chats",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные русскоязычные диалоги, смешанные чаты с доставкой и домофоном, примеры срока рядом с маскированной картой, пробельные/OCR-варианты и отрицательные контроли (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d3_pci_dss_auth_defs",
+  "url": "https://www.pcisecuritystandards.org/glossary/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Определения Sensitive Authentication Data (CVV2/CVC2/CID 3–4 цифры, PIN 4–6 цифр и запрет хранения после авторизации) для train-семейств d3_pin_change_support_v1, d3_atm_pos_pin_incident_v1, d3_security_policy_audit_v1, d3_cvv_pin_contrast_v1, d3_pin_envelope_reset_v1.",
+  "license_terms": "Открытый глоссарий PCI Security Standards Council; используются только общие определения типов реквизитов без копирования текста стандарта.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d3_whatwg_checkout_forms",
+  "url": "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура полей веб-форм и мобильного чекаута (токены autocomplete cc-exp, cc-exp-month, cc-exp-year, cc-csc) для train-семейств d3_web_checkout_card_v1, d3_mobile_app_expiry_only_v1, d3_checkout_cvv_only_v1, d3_html_form_payload_v1.",
+  "license_terms": "Открытая спецификация WHATWG HTML Living Standard (CC BY 4.0); заимствована только схема названий полей форм, текст примеров создан заново.",
+  "copied_text": false,
+  "group": "d3"
+ },
+ {
+  "id": "src_d4_fns_knd1175018",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_460565/afb0bb9547b455e5e16fd278a0d2048de2f12fbf/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура разделов формы по КНД 1175018 «Справка о доходах и суммах налога физического лица» (Приложение № 4 к Приказу ФНС России от 19.09.2023 № ЕД-7-11/649@). Используется для train-семейств справок о доходах и выписок.",
+  "license_terms": "Официальный ведомственный нормативный акт РФ (ст. 1259 ГК РФ); заимствована только логика разделов и граф, все тексты и суммы вымышленные.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_garant_t3",
+  "url": "https://base.garant.ru/12134807/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура унифицированной формы № Т-3 «Штатное расписание» (Постановление Госкомстата РФ от 05.01.2004 № 1): подразделение, должность, количество штатных единиц, тарифная ставка (оклад), надбавки, месячный ФОТ. Используется исключительно для holdout-семейства таблиц штатного расписания.",
+  "license_terms": "Официальный нормативный акт РФ (ст. 1259 ГК РФ); заимствована только структура колонок таблицы, тексты и значения полностью вымышленные.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_goskomstat_t1",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_47274/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура граф унифицированных кадровых форм № Т-1 (приказ о приеме на работу) и № Т-5 (приказ о переводе) по Постановлению Госкомстата РФ от 05.01.2004 № 1. Используется исключительно для train-семейств приказов и таблиц.",
+  "license_terms": "Официальный нормативный акт РФ (ст. 1259 ГК РФ); заимствована только структура полей и состав реквизитов, текст документов составлен заново на вымышленных данных.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_okpdtr_2025",
+  "url": "https://base.garant.ru/412137436/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Общероссийский классификатор профессий рабочих, должностей служащих и тарифных разрядов ОК 016-2025 (Приказ Росстандарта от 16.05.2025 № 423-ст, введен с 01.01.2026 взамен ОК 016-94). Используется исключительно для holdout-семейства выписок со справочным кодом должности рядом с названием.",
+  "license_terms": "Официальный общероссийский классификатор РФ; используются только типовые неперсональные наименования должностей и вымышленные/учебные форматы кодов без копирования текста стандарта.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_original_hr_holdout",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные мультивалютные HR-уведомления (ru/en/mixed), служебные записки об индексации оклада и справки в банк с блоком подписанта (только для сплита holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_original_hr_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные трудовые договоры, дополнительные соглашения, почасовые/сменные условия оплаты, деловая переписка HR и блоки подписей (только для сплита train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d4_tk136_payslip",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_34683/a0a891ee650687026ef53d5d1194983419be6793/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура расчетного листка по ч. 1 ст. 136 ТК РФ: составные части заработной платы, иные начисления, основания и суммы удержаний, итоговая сумма к выплате. Используется для train-семейств расчетных листков, HR-карточек, таблиц с валютой в ячейке и однополевых заметок.",
+  "license_terms": "Официальный федеральный закон РФ (ст. 1259 ГК РФ); заимствована только структура разделов, все тексты и значения полностью вымышленные.",
+  "copied_text": false,
+  "group": "d4"
+ },
+ {
+  "id": "src_d5_egrul_ogrn_schema",
+  "url": "https://www.nalog.gov.ru/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытая структура полей выписки из ЕГРЮЛ и 13-значного ОГРН (Постановление Правительства РФ от 19.06.2002 № 438 и регламенты ФНС России; контрольное число mod 11, префиксы 1/5 для ОГРН и иные для ГРН) для сплита holdout.",
+  "license_terms": "Официальные нормативные требования РФ (ст. 1259 ГК РФ); используется только структура полей и формула контрольной цифры, реальные записи ЕГРЮЛ не использовались (original-synthetic).",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d5_fns_inn_structure",
+  "url": "https://www.nalog.gov.ru/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытое описание структуры 10-значного ИНН ЮЛ и 12-значного ИНН ФЛ и алгоритма контрольного числа mod 11 по Приказу ФНС России от 26.06.2025 № ЕД-7-14/559@ (заменил № ММВ-7-6/435@) для вымышленных значений ИНН_ЮЛ и отрицательных контролей ИНН_ФЛ (train).",
+  "license_terms": "Официальные нормативные требования РФ (ст. 1259 ГК РФ); используется только структура реквизита и формула контрольной цифры, реальные номера и тексты не копировались (original-synthetic).",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d5_okved2_ok029",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_163320/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Общероссийский классификатор видов экономической деятельности ОК 029-2014 (КДЕС Ред. 2), утв. Приказом Росстандарта от 31.01.2014 № 14-ст: наименования разделов и открытых кодов/видов экономической деятельности для класса ОТРАСЛЬ (train).",
+  "license_terms": "Официальный государственный классификатор РФ (ст. 1259 ГК РФ); используются только названия и структура кодов видов деятельности, тексты документов составлены заново (original-synthetic).",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d5_orig_compliance_mail",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные деловые письма о проверке благонадёжности и короткие рабочие чат-сообщения с реквизитами контрагентов для сплита holdout.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d5_orig_contracts_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные преамбулы договоров, акты, счета-фактуры, анкеты закупок и реестры поставщиков для сплита train.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d5_orig_crm_json_yaml",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные структурированные JSON- и YAML-карточки контрагентов CRM/ERP для сплита holdout.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5"
+ },
+ {
+  "id": "src_d6_epts_eec_122",
+  "url": "https://docs.eaeunion.org/docs/ru-ru/0158299/cl_28092015_122",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура 15-значного номера ЭПТС (164301..164304, тип документа, код государства ISO 3166-1 numeric 643, резервный разряд, код основания, порядковый номер, контрольная цифра mod 11 % 10) по Решению Коллегии ЕЭК № 122 от 22.09.2015. Используется в train-семействах выписок и реестров ЭПТС.",
+  "license_terms": "Официальный акт ЕАЭС; используется только структура полей и формула контрольного числа, текст не копировался.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d6_original_logistics_holdout",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные шаблоны логистических документов (путевые листы, транспортные накладные, переписка диспетчерской) исключительно для holdout-сплита группы D6.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d6_original_portal_holdout",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные шаблоны объявлений о продаже/лизинге ТС, уведомлений о переходе прав по ЭПТС/ПТС и протоколов осмотра лизингового транспорта исключительно для holdout-сплита группы D6.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d6_plate_gost_50577",
+  "url": "https://docs.cntd.ru/document/551848575",
+  "accessed_at": "2026-12-19",
+  "applicability": "Требования ГОСТ Р 50577-2018 к государственным регистрационным знакам РФ: 12 разрешенных букв-двойников кириллицы/латиницы (АВЕКМНОРСТУХ / ABEKMHOPCTYX), двузначные и трехзначные коды регионов, типы 1, 1А, 1Б (такси/автобусы), 2 (прицепы) и 4 (мото). Положительные примеры партии ограничены 3-цифровыми типами, поддерживаемыми валидатором. Используется в train-семействах ГРЗ и реестров.",
+  "license_terms": "Открытый справочник нормативно-технической документации; заимствуются только форматы знаков и алфавит, текст стандарта не копировался.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d6_pts_mvd_496",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_54645/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура серии и номера бумажного паспорта транспортного средства (2 цифры кода субъекта РФ, 2 буквы серии бланка, 6 цифр номера) по Приказу МВД № 496 / Минпромэнерго № 192 / Минэкономразвития № 134 от 23.06.2005. Используется в train-семействах ДКП, карточек ТС и сопоставления ПТС/СТС.",
+  "license_terms": "Официальный нормативный документ РФ (ст. 1259 ГК РФ); используется только структура реквизитов бланка, текст не копировался.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d6_vin_iso_3779",
+  "url": "https://www.iso.org/standard/52210.html",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура идентификационного номера ТС (VIN) по стандарту ISO 3779: ровно 17 знаков из множества A-H, J-N, P, R-Z, 0-9 без запрещенных I, O, Q и с контрольным 9-м символом (mod 11, 10 -> X). Используется в train-семействах СТО, подбора запчастей и гарантийных рекламаций.",
+  "license_terms": "Справочное описание международного стандарта; используются только формальные правила структуры и контрольного символа, текст стандарта не копировался.",
+  "copied_text": false,
+  "group": "d6"
+ },
+ {
+  "id": "src_d7_autoins_blank_series",
+  "url": "https://autoins.ru/osago/formy-i-obraztsy-dokumentov/blank-osago-i-ego-opisanie/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Описание бланков ОСАГО и допустимых трехбуквенных серий РСА (электронные ХХХ, ТТТ; типографские и архивные ААН, ААМ, ААК, ННН, РРР, ККК, МММ, ЕЕЕ, ССС, ВВВ, ААА). Только для сплита train.",
+  "license_terms": "Открытая справочная информация РСА о структуре бланков без персональных данных; используется только номенклатура серий и состав граф, текст не копировался.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d7_cbr_837p_policy",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_484131/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура полей полиса ОСАГО / Е-ОСАГО и заявления о заключении/изменении договора (Положение Банка России от 01.04.2024 № 837-П, рег. Минюста России 16.08.2024 № 79178): серия (3 буквы), номер (10 цифр), срок страхования, перечень допущенных водителей. Только для сплита train.",
+  "license_terms": "Официальный нормативный документ РФ (п. 1 ч. 6 ст. 1259 ГК РФ); используется только структура полей, текст не копировался.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d7_cbr_europrotocol_form",
+  "url": "https://www.cbr.ru/press/event/?id=20940",
+  "accessed_at": "2026-12-19",
+  "applicability": "Официальное описание извещения о ДТП (европротокола, Приложение № 3 к Положению Банка России № 837-П): двухсторонняя структура ТС «А» и ТС «В», графы страховщика, полиса ОСАГО и водительского удостоверения, а также заявления о страховом возмещении. Только для сплита holdout.",
+  "license_terms": "Официальное информационное сообщение и нормативная форма Банка России (п. 1 ч. 6 ст. 1259 ГК РФ); используется только структура полей, текст не копировался.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d7_mvd_365_vu",
+  "url": "https://www.consultant.ru/document/cons_doc_LAW_89677/576eb94821dc1ca5aa416ee5520d2d1a80485e8e/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Описание образца водительского удостоверения РФ (Приказ МВД России от 13.05.2009 № 365, ред. от 09.01.2024, Приложение № 1): пункты 1-9 лицевой стороны, пункт 5 (серия 4 символа и номер 6 цифр), дублирование на обороте. Только для сплита train.",
+  "license_terms": "Официальный нормативный документ РФ (п. 1 ч. 6 ст. 1259 ГК РФ); используется только структура реквизитов бланка, текст не копировался.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d7_original_holdout_forms",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные путевые листы автопарка, акты приема-передачи арендуемого ТС, кадровые реестры водителей и сводки проверки полиса на дороге. Только для сплита holdout.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d7_original_train_dialogs",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные диалоги поддержки страховой, квитанции об оплате, SMS-оповещения, таблицы проверки прав, анкеты каршеринга и короткие сниппеты ВУ. Только для сплита train.",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d7"
+ },
+ {
+  "id": "src_d8_consultant_div_code",
+  "url": "https://www.consultant.ru/law/podborki/kod_podrazdeleniya_v_pasporte/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Справочная подборка норм по реквизиту «код подразделения» в паспорте гражданина РФ (используется как ориентир структуры проверок сокращений и разделителей для независимого holdout-сплита).",
+  "license_terms": "Справочная правовая подборка; используется только описание состава реквизитов, текст не копировался.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_dadata_fms_unit_spec",
+  "url": "https://dadata.ru/api/suggest/fms_unit/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытое описание формата кода подразделения XXX-XXX (2 цифры кода региона, 3-я цифра уровня подразделения 0..3, 3 цифры порядкового номера) и грамматического оформления наименования органа выдачи в творительном падеже для CRM/JSON-карточек (train).",
+  "license_terms": "Публичная документация формата полей API; используются только правила структуры кода и поля JSON, текст и реальные записи не копировались.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_garant_828_spread",
+  "url": "https://base.garant.ru/11900262/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Постановление Правительства РФ от 08.07.1997 № 828 (историческая редакция; впоследствии заменено Постановлением Правительства РФ от 23.12.2023 № 2267): состав и расположение реквизитов второй страницы внутреннего паспорта РФ («Паспорт выдан», «Дата выдачи», «Код подразделения»), соседство с «Место рождения» (train).",
+  "license_terms": "Официальный нормативный правовой акт РФ (ст. 1259 ГК РФ); используется только структура реквизитов, текст не копировался.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_original_contracts",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные шаблоны договоров, доверенностей, расписок и блоков реквизитов сторон без реальных ПДн (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_original_correspondence",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные обращения в поддержку, письма и сообщения мессенджеров с пересылкой паспортных реквизитов (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_original_questionnaires",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные анкеты клиентов, согласия на обработку ПДн, кадровые карточки и заявления (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d8_original_tables_logs",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные табличные реестры (pipe/TSV) и журналы верификации документов (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8"
+ },
+ {
+  "id": "src_d9_rfc6265_cookies",
+  "url": "https://datatracker.ietf.org/doc/html/rfc6265",
+  "accessed_at": "2026-12-19",
+  "applicability": "Формат заголовков HTTP Cookie и Set-Cookie (одна пара name=value, разделители и атрибуты Path, Domain, Expires, Max-Age, Secure, HttpOnly, расширение SameSite и префиксы __Host-/__Secure-). Используется только для обучающей выборки (train) с доменами RFC 2606.",
+  "license_terms": "Открытая спецификация IETF RFC 6265 (с учетом RFC 2606 для тестовых доменов); использована только структура полей и синтаксис, тексты документов составлены заново.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d9_rfc6750_bearer",
+  "url": "https://datatracker.ietf.org/doc/html/rfc6750",
+  "accessed_at": "2026-12-19",
+  "applicability": "Синтаксис заголовка Authorization: Bearer <token> и параметров OAuth 2.0 для вымышленных тестовых ключей доступа в CLI/API-примерах (train).",
+  "license_terms": "Открытая спецификация IETF RFC 6750; использована только структура заголовка и параметры, значения токенов полностью вымышлены.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d9_rfc7519_jwt_holdout",
+  "url": "https://datatracker.ietf.org/doc/html/rfc7519",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура компактной сериализации JSON Web Token (header.payload.signature) для учебных токенов с издателем *.example.test и нерабочей подписью fake_sig_* (только holdout).",
+  "license_terms": "Открытая спецификация IETF RFC 7519; использована только структура полей header/payload/signature, все JWT заведомо учебные.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d9_rfc7617_basic",
+  "url": "https://datatracker.ietf.org/doc/html/rfc7617",
+  "accessed_at": "2026-12-19",
+  "applicability": "Схема HTTP Basic Authentication (разделение пары user-id и password, базовое кодирование) для журналов доступа, тикетов и разборов входа (train).",
+  "license_terms": "Открытая спецификация IETF RFC 7617; использована только структура полей, все учетные записи и пароли вымышлены.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d9_synth_configs_chat",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные русскоязычные фрагменты конфигураций (.env, YAML, INI) и переписки команды о тестовых стендах (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d9_synth_incidents_holdout",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные русскоязычные карточки эскалаций SSO, выгрузки DevTools, постмортемы CI/CD и сводки аудита (только holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d9"
+ },
+ {
+  "id": "src_d10loc_crm_hr_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные кадровые приказы о командировках, тикеты доставки/техподдержки и выгрузки CRM (JSON/TSV) с однозначными регионами и районами РФ (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10loc_holdout_legal_crm",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Независимый holdout-корпус ведомственных уведомлений и пакетных TSV/JSON выгрузок контрагентов (МЕСТОПОЛОЖЕНИЕ).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10loc_holdout_ops_ru",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Независимый holdout-корпус диспетчерских листов и протоколов регионального контроля с однозначными регионами/районами РФ и трудными отрицательными контролями (улицы, бренды, пустые поля).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10loc_okato_adm_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные русскоязычные транспортные накладные, акты выездного сервиса/монтажа и договоры аренды/поставки с субъектами и районами РФ (полные и сокращенные формы) в составе адреса и вне адреса (train).",
+  "license_terms": "Original synthetic work, CC0-1.0. Используются только общеизвестные официальные наименования регионов и районов РФ.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10loc_sector_reports_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные страховые, аграрные, экологические сводки, судебные/нотариальные заголовки и карточки региона регистрации транспорта (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10loc_tenders_gov_train",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные русскоязычные тендерные заявки, закупочные извещения и анкеты филиальной сети/франшизы для класса МЕСТОПОЛОЖЕНИЕ (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_location_addendum"
+ },
+ {
+  "id": "src_d10si_ip_holdout_secops",
+  "url": "https://datatracker.ietf.org/doc/html/rfc4193",
+  "accessed_at": "2026-12-19",
+  "applicability": "Уникальные локальные IPv6-адреса RFC 4193 (fc00::/7), RFC 3849 и RFC 5737 в независимых holdout-заявках на доступ VPN/SSH и сводках сетевой форензики.",
+  "license_terms": "IETF RFC (публичный технический стандарт); использованы только зарезервированные диапазоны, тексты полностью оригинальные. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d10si_ip_soc_audit",
+  "url": "https://datatracker.ietf.org/doc/html/rfc5737",
+  "accessed_at": "2026-12-19",
+  "applicability": "Документационные IPv4-блоки RFC 5737 (совместно с RFC 1918, RFC 6598, RFC 2544, RFC 3849) для train-семейств алертов SOC/SIEM, аудита WAF и DNS/балансировщика с жесткими несетевыми отрицательными контролями.",
+  "license_terms": "IETF RFC (публичный технический стандарт); использованы только зарезервированные диапазоны и синтаксис. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d10si_ip_support_stand",
+  "url": "https://datatracker.ietf.org/doc/html/rfc3849",
+  "accessed_at": "2026-12-19",
+  "applicability": "Зарезервированный IPv6-префикс RFC 3849 (2001:db8::/32) и IPv4 RFC 5737 для train-семейств тикетов техподдержки 2-й линии и протоколов тестирования стендов.",
+  "license_terms": "IETF RFC (публичный технический стандарт); тексты сценариев полностью оригинальные. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d10si_swift_fx_control",
+  "url": "https://www.iso.org",
+  "accessed_at": "2026-12-19",
+  "applicability": "Структура кодов BIC/SWIFT по ISO 9362:2022 (8 или 11 символов, признак тестового кода 0 на 8-й позиции) для train-семейств валютного контроля, аккредитивов/инкассо, казначейской переписки и комплаенс-проверок.",
+  "license_terms": "Используется только структура полей международного стандарта; все тексты и коды оригинальные и вымышленные. Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d10si_swift_holdout_corr",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Независимые holdout-документы по международному факторингу, служебным сводкам казначейства и сверкам корреспондентских выписок (SWIFT).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d10si_swift_registry_export",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные русскоязычные и смешанные выгрузки реестров международных платежей (CSV, JSON/YAML), авизо о расчетах и графики банков-корреспондентов (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d10_swift_ip_addendum"
+ },
+ {
+  "id": "src_d5s_orig_finance_tax",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные банковские анкеты / заявки на ипотеку и бухгалтерские справки для налогового вычета (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d5s_orig_holdout_comms",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные тикеты HR-поддержки, письма сверки данных МФЦ/кадров и уведомления по страховому полису ДМС (holdout).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d5s_orig_holdout_json",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные JSON-карточки застрахованного лица для кадровых и учетных интеграций (holdout, mixed).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d5s_orig_hr_payroll",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные кадровые карточки (Т-2), листы приема на работу, TSV/CSV-выгрузки кадров и служебные записки (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d5s_orig_med_edu",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные анкеты медицинских карт / ДМС / регистратуры и заявления о приеме в учебные заведения (train).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d5s_sfr_adireg_spec",
+  "url": "https://www.consultant.ru/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Открытые положения 27-ФЗ об индивидуальном (персонифицированном) учете, структура 11-значного СНИЛС и алгоритм контрольного числа для номеров > 001-001-998, состав полей форм АДИ-РЕГ и ЕФС-1 / СЗВ-М (train).",
+  "license_terms": "Официальные нормативные требования РФ (ст. 1259 ГК РФ); используется только структура полей и формула контрольного числа, реальные номера и тексты не копировались (original-synthetic).",
+  "copied_text": false,
+  "group": "d5_snils_addendum"
+ },
+ {
+  "id": "src_d7v_auto_legal_docs",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные фрагменты договоров купли-продажи и доверенностей на автомобиль, тикеты таксопарка и службы доставки, записи CRM-проверки отдельных полей ВУ (train, addendum).",
+  "license_terms": "Original synthetic work, CC0-1.0. Все формулировки и значения вымышленные.",
+  "copied_text": false,
+  "group": "d7_vu_addendum"
+ },
+ {
+  "id": "src_d7v_fleet_safety_logs",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные журналы предрейсового медосмотра, заявки на служебный паркинг и пропуска на склад, протоколы инструктажа по БДД (train, addendum для добора ВУ_СЕРИЯ и ВУ_НОМЕР).",
+  "license_terms": "Original synthetic work, CC0-1.0. Все формулировки и значения вымышленные, без пересечения с базовым пакетом d7.",
+  "copied_text": false,
+  "group": "d7_vu_addendum"
+ },
+ {
+  "id": "src_d7v_ho_leasing_crm",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные письма менеджеров автолизинга и структурированные CRM-выгрузки карточек водителей в JSON/TSV (holdout, addendum).",
+  "license_terms": "Original synthetic work, CC0-1.0. Независимый набор формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d7_vu_addendum"
+ },
+ {
+  "id": "src_d7v_ho_service_desk",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные акты выдачи и приёмки подменного автомобиля автосервиса (holdout, addendum для добора ВУ_СЕРИЯ и ВУ_НОМЕР).",
+  "license_terms": "Original synthetic work, CC0-1.0. Независимый набор формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d7_vu_addendum"
+ },
+ {
+  "id": "src_d8b_garant_828_birthplace",
+  "url": "https://base.garant.ru/11900262/",
+  "accessed_at": "2026-12-19",
+  "applicability": "Постановление Правительства РФ от 08.07.1997 № 828 (историческая редакция; впоследствии заменено Постановлением Правительства РФ от 23.12.2023 № 2267): структура и расположение реквизита «Место рождения» на второй странице внутреннего паспорта РФ, соседство со строками выдачи и регистрации (train, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Официальный нормативный правовой акт РФ (ст. 1259 ГК РФ); используется только структура реквизитов, текст не копировался.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ },
+ {
+  "id": "src_d8b_hold_court_support",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные судебные протоколы/исковые заявления и обращения/чаты в службу поддержки (holdout, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Original synthetic work, CC0-1.0. Независимый набор формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ },
+ {
+  "id": "src_d8b_hold_structured_exports",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные JSON/YAML карточки CRM и TSV/pipe-таблицы реестров с несколькими городами-дистракторами (holdout, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Original synthetic work, CC0-1.0. Независимый набор формулировок для отложенной выборки.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ },
+ {
+  "id": "src_d8b_original_hr_edu",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные кадровые листки, формы Т-2, личные карточки сотрудников и заявления в вуз/деканат с разграничением места рождения и города проживания/работы/учёбы (train, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ },
+ {
+  "id": "src_d8b_original_legal_civil",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные выписки ЗАГС, свидетельства о рождении, банковские KYC-опросники и нотариальные доверенности (train, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ },
+ {
+  "id": "src_d8b_original_visa_med",
+  "url": "about:original-synthetic",
+  "accessed_at": "2026-12-19",
+  "applicability": "Оригинальные вымышленные консульские/визовые анкеты и медицинские карты/направления с географическими названиями РФ, СНГ и зарубежья (train, addendum для МЕСТО_РОЖДЕНИЯ).",
+  "license_terms": "Original synthetic work, CC0-1.0.",
+  "copied_text": false,
+  "group": "d8_birthplace_addendum"
+ }
+]

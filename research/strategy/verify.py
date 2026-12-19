@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import statistics
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -102,21 +103,49 @@ def datasets():
         if r["q"] and g+h+e:
             require(abs(float(r["q"])-2*float(r["iou"])/(g+h+e)) < 1e-6, "DATA-3 Q")
     index = unique(read("datasets/pairs.csv"), ["pair_id", "side"])
-    draft = ROOT / "datasets/draft_pairs.jsonl"
-    if draft.exists():
-        ids = Counter()
+    ids = Counter()
+    for draft in sorted((ROOT / "datasets/t7").glob("*.jsonl")):
         with draft.open(encoding="utf-8") as src:
             for line in src:
                 doc = json.loads(line)
                 key = doc["pair_id"], doc["side"]
                 ids[key] += 1
                 meta = index[key]
-                a, b = doc["focus"]
+                value, occurrence = doc["focus"]
+                hits = list(re.finditer(re.escape(value), doc["text"]))
+                require(1 <= occurrence <= len(hits), key)
+                a, b = hits[occurrence-1].span()
                 require((a, b) == (int(meta["start"]), int(meta["end"])), key)
                 require(0 <= a < b <= len(doc["text"]) == int(meta["chars"]), key)
                 require((doc["focus_type"] or "") == meta["focus_type"], key)
-                require(doc["focus_type"] in types | {None}, key)
-        require(set(ids) == set(index) and all(n == 1 for n in ids.values()), "draft")
+                for label, quote, number in doc["entities"]:
+                    require(label in types and quote and 1 <= number <= doc["text"].count(quote), key)
+    require(set(ids) == set(index) and all(n == 1 for n in ids.values()), "draft")
+    unique_ids, texts, owners = set(), set(), {}
+    sources = {s["id"] for s in json.loads((ROOT / "datasets/strict-v3/sources.json").read_text())}
+    gold = 0
+    for split, size in [("train", 21777), ("holdout", 7872)]:
+        count = 0
+        with (ROOT / f"datasets/strict-v3/{split}.jsonl").open(encoding="utf-8") as src:
+            for line in src:
+                doc = json.loads(line)
+                count += 1
+                require(doc["id"] not in unique_ids and doc["text"] not in texts, "duplicate")
+                unique_ids.add(doc["id"])
+                texts.add(doc["text"])
+                require(doc["split"] == split and doc["source"] in sources, "split/source")
+                for name in ("pair_id", "family", "source"):
+                    if name == "pair_id" and not doc[name]:
+                        continue
+                    k = (name, doc[name])
+                    require(owners.setdefault(k, split) == split, name)
+                for start, end, label in doc["gold"]:
+                    require(0 <= start < end <= len(doc["text"]), "span")
+                    require(label in types and label in doc["fields"], "type")
+                    gold += 1
+        require(count == size, split)
+    require(gold == 36809, "strict-v3 gold")
+    print(len(texts), "unique strict-v3 documents,", gold, "spans,", len(ids), "T7 rows")
     require(len(index) == 480 and all((k, "b") in index and (k, "a") in index
             for k, _ in index), "pairs")
 
