@@ -13,7 +13,7 @@ COPY experiments/ experiments/
 COPY predict.py SHA256SUMS ./
 COPY models/ models/
 RUN --network=none sha256sum -c --quiet SHA256SUMS
-ENV PII_PROFILE=upgrade PII_MODELS=/app/models PII_OCR=small \
+ENV PII_PROFILE=release PII_MODELS=/app/models PII_OCR=small \
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 \
     HF_HUB_DISABLE_TELEMETRY=1 ORT_DISABLE_TELEMETRY=1 TOKENIZERS_PARALLELISM=false
 CMD ["python", "predict.py", "--input", "/data/input", "--output", "/data/output"]

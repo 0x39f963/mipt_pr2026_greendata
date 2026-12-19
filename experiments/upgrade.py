@@ -5,10 +5,54 @@ from pathlib import Path
 
 from pii.contracts import Span
 from pii.labels import CLASSES
-from experiments import team_updates
+from experiments import audit_updates, team_updates
 from experiments import (bank_roles, captions, contact_fields, dialogue,
                          passport_fields, pay_pass, repeat, role_fields)
 from experiments.foreign_pass import take
+
+DELIVERY_PROFILE = "release"
+_TRUE_FLAGS = frozenset({"1", "true", "yes", "on"})
+_FALSE_FLAGS = frozenset({"", "0", "false", "no", "off"})
+
+
+class ResourceLoadError(RuntimeError):
+    """Ошибка загрузки обязательной модели или ресурса без раскрытия текстов."""
+
+    def __init__(self, resource: str, cause: Exception):
+        self.resource = resource
+        self.cause = cause
+        self.public_message = f"ресурс «{resource}» не загружен ({type(cause).__name__})"
+        super().__init__(self.public_message)
+
+
+def current_profile() -> str:
+    raw = os.environ.get("PII_PROFILE")
+    return DELIVERY_PROFILE if raw in (None, "") else raw
+
+
+def is_delivery_profile() -> bool:
+    return current_profile() == DELIVERY_PROFILE
+
+
+def _disable_pan() -> bool:
+    raw = os.environ.get("PII_DISABLE_PAN")
+    if raw is None:
+        return False
+    value = raw.strip().lower()
+    if value in _TRUE_FLAGS:
+        return True
+    if value in _FALSE_FLAGS:
+        return False
+    raise ValueError("Недопустимое значение PII_DISABLE_PAN (допустимы 0/1, false/true)")
+
+
+def _load_resource(name: str, loader):
+    try:
+        return loader()
+    except ResourceLoadError:
+        raise
+    except Exception as exc:
+        raise ResourceLoadError(name, exc) from exc
 
 CORE = ("passport", "contacts", "pay", "pin", "dialogue", "repeat",
         "captions", "bound", "window", "context_extra", "bank")
@@ -110,6 +154,7 @@ class Upgraded:
         self.base = base
         self.steps = steps
         self.team_variant = None
+        self.audit_variant = None
         self.dictionary = dictionary
         self.registry = registry
         self.fastino = fastino
@@ -147,10 +192,13 @@ class Upgraded:
         result = [combine(t, spans, self.steps, dictionary=self.dictionary, registry=self.registry,
                         proposals={k: rows[i] for k, rows in votes.items()})
                 for i, (t, spans) in enumerate(zip(texts, original, strict=True))]
-        if not self.team_variant:
-            return result
-        return [team_updates.apply(text, found, self.team_variant)
-                for text, found in zip(texts, result, strict=True)]
+        if self.team_variant:
+            result = [team_updates.apply(text, found, self.team_variant)
+                      for text, found in zip(texts, result, strict=True)]
+        if self.audit_variant:
+            result = [audit_updates.apply(text, found, self.audit_variant)
+                      for text, found in zip(texts, result, strict=True)]
+        return result
 
 
 def _path(name, default):
@@ -159,37 +207,76 @@ def _path(name, default):
 
 def build(detectors, root):
     from pii.text_pipeline import TextPipeline
-    profile = os.environ.get("PII_PROFILE", "main")
-    variant = os.environ.get("PII_TEAM_VARIANT")
-    if variant and (profile != "candidate" or variant not in team_updates.VARIANTS):
-        raise ValueError("Для PII_TEAM_VARIANT нужен профиль candidate и известный вариант")
-    if profile == "main":
-        return TextPipeline(detectors)
-    if profile not in ("upgrade", "full", "fastino", "balanced", "focused", "candidate"):
-        raise ValueError("Неизвестный профиль PII_PROFILE")
-    base = TextPipeline(detectors, model_root=root)
-    dictionary = read_captions(_path("PII_CAPTIONS", root / "captions.json"))
-    registry = bank_roles.load(_path("PII_BANKS", root / "banks.jsonl"))
+    profile = current_profile()
+    variant = os.environ.get("PII_TEAM_VARIANT") or None
+    audit_variant = os.environ.get("PII_AUDIT_VARIANT") or None
+    disable_pan_raw = os.environ.get("PII_DISABLE_PAN")
+    if profile == DELIVERY_PROFILE:
+        if variant or audit_variant:
+            raise ValueError(
+                "В режиме поставки release не задаются PII_TEAM_VARIANT и PII_AUDIT_VARIANT; "
+                "для отключения PAN используйте PII_DISABLE_PAN=1"
+            )
+        disable_pan = _disable_pan()
+        variant = "combined"
+        audit_variant = "guard2" if disable_pan else "pan_guard2"
+    else:
+        if disable_pan_raw not in (None, ""):
+            raise ValueError("Переключатель PII_DISABLE_PAN поддерживается только в режиме поставки release")
+        if variant and (profile != "candidate" or variant not in team_updates.VARIANTS):
+            raise ValueError("Для PII_TEAM_VARIANT нужен профиль candidate и известный вариант")
+        if audit_variant and (profile != "candidate" or audit_variant not in audit_updates.VARIANTS):
+            raise ValueError("Для PII_AUDIT_VARIANT нужен профиль candidate и известный вариант")
+        if profile == "main":
+            return TextPipeline(detectors)
+        if profile not in ("upgrade", "full", "fastino", "balanced", "focused", "candidate"):
+            raise ValueError("Неизвестный профиль PII_PROFILE")
+
+    root = Path(root)
+    nym_path = _path("PII_NYM", root / "nym-pii-multilingual")
+    if not nym_path.is_dir():
+        raise ResourceLoadError("nym-pii-multilingual", FileNotFoundError("нет локальной модели Nym"))
+    context_path = _path("PII_CONTEXT", root / "context.npz")
+    if not context_path.is_file():
+        raise ResourceLoadError("context.npz", FileNotFoundError("нет файла весов context.npz"))
+    base = _load_resource("text_pipeline (nym-pii-multilingual, context.npz)",
+                          lambda: TextPipeline(detectors, model_root=root))
+    dictionary = _load_resource("captions.json",
+                                lambda: read_captions(_path("PII_CAPTIONS", root / "captions.json")))
+    registry = _load_resource("banks.jsonl",
+                              lambda: bank_roles.load(_path("PII_BANKS", root / "banks.jsonl")))
     fastino = oeg = industry = None
     steps = CORE
-    if profile in ("full", "fastino", "balanced", "focused", "candidate"):
+    is_candidate = profile in ("candidate", DELIVERY_PROFILE)
+    if profile in ("full", "fastino", "balanced", "focused", "candidate", DELIVERY_PROFILE):
         from gliner2 import GLiNER2
         from experiments.expiry_runtime import load_filter
         weights = _path("PII_EXPIRY", root / "expiry.json")
-        accept = load_filter(weights, "conservative" if profile in ("balanced", "candidate") else "original")
+        expiry_mode = "conservative" if profile in ("balanced", "candidate", DELIVERY_PROFILE) else "original"
+        accept = _load_resource("expiry.json", lambda: load_filter(weights, expiry_mode))
         folder = _path("PII_FASTINO", root / "fastino")
         if not folder.is_dir():
-            raise FileNotFoundError("Нет локальной модели Fastino")
-        fastino = (GLiNER2.from_pretrained(str(folder.resolve()), local_files_only=True).to("cpu").eval(), accept)
-        steps = BALANCED if profile in ("balanced", "candidate") else ("fastino",) + CORE
+            raise ResourceLoadError("fastino", FileNotFoundError("нет локальной модели Fastino"))
+        fastino_model = _load_resource(
+            "fastino",
+            lambda: GLiNER2.from_pretrained(str(folder.resolve()), local_files_only=True).to("cpu").eval(),
+        )
+        fastino = (fastino_model, accept)
+        steps = BALANCED if profile in ("balanced", "candidate", DELIVERY_PROFILE) else ("fastino",) + CORE
     if profile in ("full", "focused"):
         from experiments.oeg_fields import OegFields
-        oeg = OegFields(_path("PII_OEG", root / "oeg-pii-ru-lite"))
+        oeg = _load_resource("oeg-pii-ru-lite",
+                             lambda: OegFields(_path("PII_OEG", root / "oeg-pii-ru-lite")))
         steps = FULL if profile == "full" else FOCUSED
-    if profile == "candidate":
+    if is_candidate:
         from experiments.industry import Industry
-        industry = Industry(base.guard, _path("PII_INDUSTRY", root / "industry.npz"))
+        industry = _load_resource("industry.npz",
+                                  lambda: Industry(base.guard, _path("PII_INDUSTRY", root / "industry.npz")))
         steps = CANDIDATE
-    result = Upgraded(base, steps, dictionary, registry, fastino, oeg, industry)
+    result = _load_resource(
+        "nym-pii-multilingual (валидация меток)",
+        lambda: Upgraded(base, steps, dictionary, registry, fastino, oeg, industry),
+    )
     result.team_variant = variant
+    result.audit_variant = audit_variant
     return result

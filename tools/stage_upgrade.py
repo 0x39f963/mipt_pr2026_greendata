@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 CODE = Path(__file__).absolute().parents[1]
-PROFILES = ("upgrade", "fastino", "balanced", "candidate", "full", "focused")
+PROFILES = ("upgrade", "fastino", "balanced", "candidate", "release", "full", "focused")
 GUARD_SHA = "70eeb4f17503a43b72ea628bb23f578a02fad1e6b178a45f50083e5f0f32e837"
 # Точные версии списков. При смене ресурсов сначала проверить их состав.
 BASE_SHA = "048f1408ce84c75b50a0b7bbdf825172b57476428bc7aaab6d7cbd540705d6f0"
@@ -32,7 +32,7 @@ MODULES = {
     "pii/pages": "__init__ layout line_metrics ocr raster requisites rotation tables",
     "pii/rules": ("__init__ cells columns core fields finance identity layout network "
                   "organizations scope wrapped"),
-    "experiments": ("__init__ bank_roles candidate captions card_context contact_fields dialogue "
+    "experiments": ("__init__ audit_updates bank_roles candidate captions card_context contact_fields dialogue "
                     "finance_pass foreign_pass guard_pass international_context login_context "
                     "number_pass passport_fields password_context pay_pass r18_context repeat "
                     "role_fields team_banks team_salary team_updates upgrade"),
@@ -94,7 +94,7 @@ def plan(profile, root, manifest):
     modules = MODULES.copy()
     if profile != "upgrade":
         modules["experiments"] += " expiry_runtime features_card"
-    if profile == "candidate":
+    if profile in ("candidate", "release"):
         modules["experiments"] += " industry"
     if profile in ("full", "focused"):
         modules["experiments"] += " oeg_fields"
@@ -109,7 +109,7 @@ def plan(profile, root, manifest):
             add(target, root / target, spec["sha256"])
 
     needed = {"context.npz", "captions.json", "banks.jsonl", "nym-pii-multilingual/model.safetensors"}
-    if profile == "candidate":
+    if profile in ("candidate", "release"):
         needed.add("industry.npz")
     if profile != "upgrade":
         needed.update(("fastino/model.safetensors", "expiry.json"))
@@ -160,7 +160,7 @@ def stage(profile, files, private):
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
     dockerfile = read(CODE / "Dockerfile", CODE)
-    if dockerfile.count("PII_PROFILE=upgrade") != 1:
+    if dockerfile.count("PII_PROFILE=release") != 1:
         raise ValueError("Проверьте шаблон Dockerfile")
     deny = read(CODE / ".dockerignore", CODE)
     if [line for line in deny.splitlines() if line and not line.startswith("#")] != ["**"]:
@@ -187,7 +187,7 @@ def stage(profile, files, private):
                 sums.append(f"{digest}  {name}\n")
         (context / "SHA256SUMS").write_text("".join(sums), encoding="utf-8")
         (context / "Dockerfile").write_text(
-            dockerfile.replace("PII_PROFILE=upgrade", f"PII_PROFILE={profile}"), encoding="utf-8")
+            dockerfile.replace("PII_PROFILE=release", f"PII_PROFILE={profile}"), encoding="utf-8")
         (context / ".dockerignore").write_text(
             deny.rstrip() + "\n!SHA256SUMS\n" + "".join(f"!{n}\n" for n in sorted(files)),
             encoding="utf-8")
@@ -197,7 +197,7 @@ def stage(profile, files, private):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=PROFILES, default="upgrade")
+    parser.add_argument("--profile", choices=PROFILES, default="release")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="показать состав без чтения весов")
     mode.add_argument("--stage", action="store_true", help="проверить файлы и создать контекст")

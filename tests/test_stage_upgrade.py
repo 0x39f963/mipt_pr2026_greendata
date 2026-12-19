@@ -63,6 +63,8 @@ class StageUpgradeTest(unittest.TestCase):
             plans = {p: set(build.plan(p, self.root, manifest)) for p in build.PROFILES}
 
         self.assertEqual(plans["candidate"], plans["balanced"] | {"experiments/industry.py", "models/industry.npz"})
+        self.assertEqual(plans["release"], plans["candidate"])
+        self.assertIn("experiments/audit_updates.py", plans["release"])
         self.assertIn("experiments/candidate.py", plans["balanced"])
         self.assertEqual(plans["balanced"], plans["fastino"])
         self.assertIn("models/expiry.json", plans["candidate"])
