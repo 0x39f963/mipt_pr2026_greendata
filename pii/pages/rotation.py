@@ -6,6 +6,8 @@ from time import perf_counter
 
 import cv2
 
+from pii.contracts import ResourceLoadError
+
 
 _TURN = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180,
          270: cv2.ROTATE_90_COUNTERCLOCKWISE}
@@ -129,6 +131,8 @@ def read_oriented(ocr, pixels):
             image = cv2.rotate(pixels, _TURN[angle])
             attempts += 1
             lines = list(ocr(image))
+        except ResourceLoadError:
+            raise
         except Exception:
             # Ошибка необязательной пробы не должна терять исходный OCR.
             return finish('retry_failed')

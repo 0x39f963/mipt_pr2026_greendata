@@ -12,7 +12,7 @@ from unicodedata import category
 import pypdfium2 as pdf
 import pypdfium2.raw as raw
 
-from pii.contracts import Glyph, Page
+from pii.contracts import Glyph, Page, ResourceLoadError
 from .layout import Fragment, clip, compose, from_ocr
 from .line_metrics import ASCENT, DESCENT, fit_ocr_lines
 from .ocr import OCR
@@ -203,6 +203,11 @@ class PageReader:
         self.ocr = OCR(models_dir, size, use_gpu)
         self._reset_orientation()
 
+    def preload(self):
+        """Загружает обе модели OCR до начала обработки страниц."""
+        if hasattr(self.ocr, 'preload'):
+            self.ocr.preload()
+
     def _reset_orientation(self):
         self.last_orientation = dict(angle=0, reason='skipped', elapsed_ms=0, attempts=0)
 
@@ -235,11 +240,15 @@ class PageReader:
                     try:
                         with closing(doc[number]) as page:
                             result = self._pdf(page, number)
+                    except ResourceLoadError:
+                        raise
                     except Exception as error:
                         print(type(error).__name__, index, file=sys.stderr)
                         result = Page(number, 0, 0)
                     done += 1
                     yield result
+        except ResourceLoadError:
+            raise
         except Exception as error:
             print(type(error).__name__, index, file=sys.stderr)
             for number in range(done, count):
@@ -286,6 +295,8 @@ class PageReader:
                     # Сбой чтения картинки не должен удалить текст, уже полученный из PDF.
                     try:
                         scanned = list(from_ocr(self.ocr(pixels), width, height))
+                    except ResourceLoadError:
+                        raise
                     except Exception as error:
                         if not parts:
                             raise

@@ -81,6 +81,16 @@ class Detector(Protocol):
     def detect(self, text: str) -> list[Span]: ...
 
 
+class ResourceLoadError(RuntimeError):
+    """Ошибка загрузки обязательной модели или ресурса без раскрытия текстов."""
+
+    def __init__(self, resource: str, cause: Exception):
+        self.resource = resource
+        self.cause = cause
+        self.public_message = f"ресурс «{resource}» не загружен ({type(cause).__name__})"
+        super().__init__(self.public_message)
+
+
 class PageReader(Protocol):
     """Читает файл постранично. Пустая страница тоже возвращается."""
 

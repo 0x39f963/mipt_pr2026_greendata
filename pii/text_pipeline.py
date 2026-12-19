@@ -7,7 +7,7 @@ from experiments import (card_context, finance_pass, guard_pass, international_c
                          login_context, number_pass, password_context)
 from experiments.foreign_pass import take
 from . import pipeline
-from .contracts import Span
+from .contracts import ResourceLoadError, Span
 from .ner.nym import ACCESS, PAYMENT, Nym
 
 
@@ -47,11 +47,23 @@ class TextPipeline:
         if model_root is not None:
             nym_path = nym_path or model_root / "nym-pii-multilingual"
             context_path = context_path or model_root / "context.npz"
-        self.nym = Nym(Path(nym_path)) if nym_path else None
+        self.nym = None
+        if nym_path:
+            try:
+                self.nym = Nym(Path(nym_path))
+            except ResourceLoadError:
+                raise
+            except Exception as exc:
+                raise ResourceLoadError("nym-pii-multilingual", exc) from exc
         self.context = None
         if context_path:
-            from experiments.r18_context import load_weights
-            self.context = load_weights(Path(context_path))
+            try:
+                from experiments.r18_context import load_weights
+                self.context = load_weights(Path(context_path))
+            except ResourceLoadError:
+                raise
+            except Exception as exc:
+                raise ResourceLoadError("context.npz", exc) from exc
 
     def _windows(self, texts, base, modules, mapping):
         if self.nym is None:

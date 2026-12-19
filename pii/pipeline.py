@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Iterable, Sequence
 
-from pii.contracts import Box, Detector, Page, Span
+from pii.contracts import Box, Detector, Page, ResourceLoadError, Span
 from pii.rules.cells import candidates
 from pii.rules.scope import contextualize, extend_address, without_captions
 
@@ -114,12 +114,16 @@ def _safe(d: Detector, texts: Sequence[str]) -> list[list[Span]]:
             if len(batches) != len(texts):
                 raise ValueError("число ответов не совпало с размером пакета")
             return batches
+        except ResourceLoadError:
+            raise
         except Exception as e:
             print(f"{type(d).__name__}: пакет обработан по одному, {type(e).__name__}", file=sys.stderr)
     out = []
     for t in texts:
         try:
             out.append(d.detect(t))
+        except ResourceLoadError:
+            raise
         except Exception as e:  # без текста: в журнал не должны попасть данные
             count = _detector_failures.get()
             if count is not None:

@@ -1,43 +1,106 @@
 """Распознавание PP-OCRv6 с координатами символов."""
 
+from contextlib import redirect_stdout
 from difflib import SequenceMatcher
+import io
 import os
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from pii.contracts import BBox
+from pii.contracts import BBox, ResourceLoadError
 from .layout import clip
+
+
+def _prepare_onnxruntime(gpu: bool) -> None:
+    """Настраивает логгер ORT и подгружает библиотеки CUDA/cuDNN для GPU."""
+    try:
+        import onnxruntime as ort
+    except Exception:
+        return
+    if hasattr(ort, "set_default_logger_severity"):
+        try:
+            # Уровень 3 (ERROR) согласован с Global.log_level="error" и убирает
+            # шумное предупреждение ORT 1.32 о plugin EP для встроенного CUDAExecutionProvider.
+            ort.set_default_logger_severity(3)
+        except Exception:
+            pass
+    if gpu and hasattr(ort, "preload_dlls"):
+        # В venv без LD_LIBRARY_PATH/ldconfig libonnxruntime_providers_cuda.so
+        # не находит libcurand/libcublas/libcudnn из колёс nvidia-* без preload_dlls().
+        try:
+            with redirect_stdout(io.StringIO()):
+                ort.preload_dlls()
+        except Exception:
+            pass
+
+
+def _engine_uses_cuda(engine) -> bool | None:
+    providers = []
+    for attr in ("text_det", "text_rec"):
+        model_obj = getattr(engine, attr, None)
+        sess = getattr(getattr(model_obj, "session", None), "session", None)
+        get_providers = getattr(sess, "get_providers", None)
+        if not callable(get_providers):
+            return None
+        try:
+            items = get_providers()
+        except Exception:
+            return None
+        if not isinstance(items, (list, tuple)):
+            return None
+        providers.append(items)
+    return all("CUDAExecutionProvider" in items for items in providers)
 
 
 def _engine(root, size, gpu):
     # При импорте среда пытается записать идентификатор в домашний каталог.
     os.environ.setdefault('ORT_DISABLE_TELEMETRY', '1')
-    from rapidocr import RapidOCR
+    _prepare_onnxruntime(gpu)
+    try:
+        from rapidocr import RapidOCR
+    except Exception as exc:
+        raise ResourceLoadError(f"OCR ({size})", exc) from exc
 
     def model(kind):
-        path = Path(root) / f"PP-OCRv6_{size}_{kind}_onnx" / "inference.onnx"
+        name = f"PP-OCRv6_{size}_{kind}_onnx"
+        path = Path(root) / name / "inference.onnx"
         if not path.is_file():
-            raise FileNotFoundError(path)
+            raise ResourceLoadError(name, FileNotFoundError(name))
         return str(path)
 
-    engine = RapidOCR(params={
-        "Det.model_path": model("det"),
-        "Rec.model_path": model("rec_cyrillic"),
-        "EngineConfig.onnxruntime.use_cuda": gpu,
-        "EngineConfig.onnxruntime.intra_op_num_threads": 4,
-        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-        "Global.log_level": "error",
-        "Global.return_word_box": True,
-        "Global.return_single_char_box": True,
-        "Global.use_cls": False,
-        "Det.box_thresh": 0.45,
-        "Det.thresh": 0.2,
-        "Det.unclip_ratio": 1.4,
-        "Rec.rec_img_shape": [3, 48, 640],
-    })
-    rec = engine._load_rec_model()
+    det_path = model("det")
+    rec_path = model("rec_cyrillic")
+    try:
+        engine = RapidOCR(params={
+            "Det.model_path": det_path,
+            "Rec.model_path": rec_path,
+            "EngineConfig.onnxruntime.use_cuda": gpu,
+            "EngineConfig.onnxruntime.intra_op_num_threads": 4,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            "Global.log_level": "error",
+            "Global.return_word_box": True,
+            "Global.return_single_char_box": True,
+            "Global.use_cls": False,
+            "Det.box_thresh": 0.45,
+            "Det.thresh": 0.2,
+            "Det.unclip_ratio": 1.4,
+            "Rec.rec_img_shape": [3, 48, 640],
+        })
+    except ResourceLoadError:
+        raise
+    except Exception as exc:
+        raise ResourceLoadError(f"OCR ({size})", exc) from exc
+    try:
+        # RapidOCR загружает детектор лениво при первом вызове; проверяем обе модели сразу.
+        engine._load_det_model()
+    except Exception as exc:
+        raise ResourceLoadError(f"PP-OCRv6_{size}_det_onnx", exc) from exc
+    try:
+        rec = engine._load_rec_model()
+    except Exception as exc:
+        raise ResourceLoadError(f"PP-OCRv6_{size}_rec_cyrillic_onnx", exc) from exc
     resize, decode = rec.resize_norm_img, rec.postprocess_op
 
     # Декодер должен учитывать ту же ширину с дополнением, что и вход сети.
@@ -139,16 +202,34 @@ class OCR:
         self.root, self.size, self.gpu = root, size, gpu
         self.engine = None
 
+    def preload(self):
+        """Загружает обе модели OCR (det и rec) заранее. При ошибке поднимает ResourceLoadError."""
+        if self.engine is not None:
+            return
+        try:
+            self.engine = _engine(self.root, self.size, self.gpu)
+        except ResourceLoadError as exc:
+            if not self.gpu or isinstance(exc.cause, FileNotFoundError):
+                raise
+            # Ошибка инициализации CUDA: повторяем загрузку на CPU и сохраняем этот режим.
+            self.gpu = False
+            self.engine = None
+            self.engine = _engine(self.root, self.size, False)
+        else:
+            if self.gpu and _engine_uses_cuda(self.engine) is False:
+                self.gpu = False
+
     def __call__(self, image, refine_edges=True):
         # На узких полосах детектор теряет строку у края. Начало координат сохраняем.
         height, width = image.shape[:2]
         if height < 150 and width > 3*height:
             image = cv2.copyMakeBorder(image, 0, 150-height, 0, 0,
                                        cv2.BORDER_CONSTANT, value=(255, 255, 255))
+        self.preload()
         try:
-            if self.engine is None:
-                self.engine = _engine(self.root, self.size, self.gpu)
             result = self.engine(image)
+        except ResourceLoadError:
+            raise
         except Exception:
             if not self.gpu:
                 raise
