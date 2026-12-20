@@ -17,12 +17,17 @@
 # Ночные опыты. Данные, ответы и логи остаются за пределами репозитория.
 !/experiments/
 !/experiments/*.py
+!/experiments/accepted_rules/
+!/experiments/accepted_rules/**/
+!/experiments/accepted_rules/**/*.py
+!/experiments/accepted_rules/b34/model.npz
 !/tests/
 !/tests/test_*.py
 !/tools/train_context.py
 
 # Манифесты и рецепт сборки. Рабочий каталог с весами всегда находится вне Git.
 !/Dockerfile
+!/Dockerfile.release
 !/.dockerignore
 !/requirements.txt
 !/tools/stage_upgrade.py
