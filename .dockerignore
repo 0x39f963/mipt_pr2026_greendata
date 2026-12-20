@@ -1,2 +1,25 @@
-# Сборщик добавляет разрешенные пути только в отдельный контекст.
-**
+# Строгий белый список контекста сборки Docker.
+*
+!Dockerfile
+!requirements.txt
+!predict.py
+!README.md
+!NOTICE
+!LICENSES.md
+!pii/
+!pii/**
+!experiments/
+!experiments/**
+!tools/
+!tools/fetch_models.py
+!tools/models.json
+!tools/assets.sha256
+!assets/
+!assets/context.npz
+!assets/industry.npz
+!assets/banks.jsonl
+!assets/captions.json
+!assets/expiry.json
+**/__pycache__
+**/*.pyc
+**/*.pyo

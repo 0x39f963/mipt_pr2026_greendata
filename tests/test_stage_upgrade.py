@@ -27,7 +27,7 @@ class StageUpgradeTest(unittest.TestCase):
 
     def test_profile_files(self):
         # Проверяется план. Размеры и содержимое весов здесь не требуются.
-        for model in json.loads((build.CODE / "tools/models.json").read_text()):
+        for model in json.loads((build.CODE / "tools/models-base.json").read_text()):
             for item in model["files"]:
                 self.stub(Path("models", Path(model["repo"]).name, item["path"]))
         lines = []
@@ -48,7 +48,7 @@ class StageUpgradeTest(unittest.TestCase):
 
         # Имитируем две версии дерева исходников, до добавления фильтра и после.
         tree = self.root / "src"
-        for name in ("tools/models.json", "requirements.txt"):
+        for name in ("tools/models-base.json", "requirements.txt"):
             self.stub(tree / name).write_bytes((build.CODE / name).read_bytes())
         self.stub(tree / "predict.py")
         for folder, names in build.MODULES.items():

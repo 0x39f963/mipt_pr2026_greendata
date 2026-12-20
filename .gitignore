@@ -9,6 +9,8 @@
 !/tools/
 !/tools/fetch_models.py
 !/tools/models.json
+!/tools/models-base.json
+!/tools/assets.sha256
 !/notebooks/
 !/notebooks/rules.ipynb
 !/docs/
@@ -27,7 +29,12 @@
 
 # Манифесты и рецепт сборки. Рабочий каталог с весами всегда находится вне Git.
 !/Dockerfile
-!/Dockerfile.release
+!/Dockerfile.dev
+!/Dockerfile.dev.dockerignore
 !/.dockerignore
+!/NOTICE
+!/LICENSES.md
+!/assets/
+!/assets/README.md
 !/requirements.txt
 !/tools/stage_upgrade.py

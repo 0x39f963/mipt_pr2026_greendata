@@ -127,7 +127,7 @@ def plan(profile, root, manifest):
         B34_INDUSTRY_MODEL_SHA,
     )
 
-    for model in json.loads(read(CODE / "tools/models.json", CODE, BASE_SHA)):
+    for model in json.loads(read(CODE / "tools/models-base.json", CODE, BASE_SHA)):
         for spec in model["files"]:
             target = f"models/{Path(model['repo']).name}/{spec['path']}"
             add(target, root / target, spec["sha256"])
@@ -183,10 +183,10 @@ def stage(profile, files, private):
     target = private / f"docker-{profile}"
     if target.exists() or target.is_symlink():
         raise FileExistsError(target)
-    dockerfile = read(CODE / "Dockerfile", CODE)
+    dockerfile = read(CODE / "Dockerfile.dev", CODE)
     if dockerfile.count("PII_PROFILE=release") != 1:
-        raise ValueError("Проверьте шаблон Dockerfile")
-    deny = read(CODE / ".dockerignore", CODE)
+        raise ValueError("Проверьте шаблон Dockerfile.dev")
+    deny = read(CODE / "Dockerfile.dev.dockerignore", CODE)
     if [line for line in deny.splitlines() if line and not line.startswith("#")] != ["**"]:
         raise ValueError("В исходном каталоге все пути должны быть исключены")
     with tempfile.TemporaryDirectory(dir=private, prefix=".stage-") as temp:

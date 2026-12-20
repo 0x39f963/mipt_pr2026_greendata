@@ -1,0 +1,96 @@
+THIRD-PARTY SOFTWARE AND MODEL NOTICES
+======================================
+
+This delivery package contains software developed by the MIPT Practice 2026
+team (GreenData Case 2) together with open-source pre-trained models and Python
+dependencies. The licenses of third-party components apply to those components
+separately and are not superseded by any project license.
+
+----------------------------------------------------------------------
+1. PRE-TRAINED MODELS (downloaded during `docker build` by pinned commit)
+----------------------------------------------------------------------
+
+1.1. redmadrobot-rnd/rubert-base-pii-ner
+  - Source:   https://huggingface.co/redmadrobot-rnd/rubert-base-pii-ner
+  - Revision: c802e8cd26f85d1cf920973ea6f83965a0618d63
+  - License:  Apache License 2.0 (see /app/models/rubert-base-pii-ner/LICENSE)
+  - Base:     ai-forever/ruBert-base (Apache-2.0)
+
+1.2. hivetrace/gliner-guard-omni
+  - Source:   https://huggingface.co/hivetrace/gliner-guard-omni
+  - Revision: 763f8aa9a7714dd2c3264f3751acdd5d854c5ac4
+  - License:  Apache License 2.0 (declared in model card README.md; no separate
+              upstream LICENSE file in repository)
+  - Base:     fastino/gliner2-multi-v1 (Apache-2.0)
+
+1.3. PaddlePaddle/PP-OCRv6_small_det_onnx
+  - Source:   https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx
+  - Revision: 28fe5895c24fd108c19eb3e8479f4ab385fbfc62
+  - License:  Apache License 2.0 (declared in model card README.md;
+              PaddleOCR project by Baidu / PaddlePaddle)
+
+1.4. metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx
+  - Source:   https://huggingface.co/metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx
+  - Revision: 6d6bc99a3d58f66b029f5f7bc2533c5af432e387
+  - License:  Apache License 2.0 (see /app/models/PP-OCRv6_small_rec_cyrillic_onnx/LICENSE)
+  - Upstream NOTICE (SHA-256: 5a4a4b6c9e20d1a1be7e3a8ae6d0de82e7bbdd983d3c49404fc70c7b0e2e97e5):
+      Based on PP-OCRv6 by PaddlePaddle.
+      Cyrillic text recognition training by Metrika Labs.
+      Contributors: vladlinv
+
+1.5. Wismut/nym-pii-multilingual
+  - Source:   https://huggingface.co/Wismut/nym-pii-multilingual
+  - Revision: 0ed0242d67a30ca6a83e5f118506ff1e1daf83ca
+  - License:  MIT License (declared in model card README.md)
+  - Base:     jhu-clsp/mmBERT-base (Apache-2.0)
+
+1.6. fastino/gliner2-privacy-filter-PII-multi
+  - Source:   https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi
+  - Revision: bb79244e189b0b5ae62b0abe00922b5931800864
+  - License:  Apache License 2.0 (declared in model card README.md;
+              GLiNER2 by Fastino AI)
+
+----------------------------------------------------------------------
+2. TEAM-PRODUCED LOCAL ARTIFACTS (placed in assets/ -> /app/models/)
+----------------------------------------------------------------------
+
+The following five files are produced by the team and contain model weights
+(numeric arrays/coefficients, no pickle, no raw training texts) or dictionaries:
+  - context.npz   (linear context classifier weights)
+  - industry.npz  (binary linear classifier weights for industry detection)
+  - banks.jsonl   (bank name dictionary)
+  - captions.json (field caption dictionary)
+  - expiry.json   (logistic regression coefficients for card expiry filtering)
+
+----------------------------------------------------------------------
+3. PYTHON DEPENDENCIES & EMBEDDED BINARY LIBRARIES
+----------------------------------------------------------------------
+
+Full package-by-package license inventory is provided in LICENSES.md.
+Notable attribution and license notices for bundled components:
+
+- Apache-2.0 / MIT / BSD components: see dist-info LICENSE/NOTICE files in
+  `/usr/local/lib/python3.12/site-packages/`.
+- MPL-2.0 components (explicitly cleared by organizer on 2026-12-18):
+    * certifi 2026.11.20 (MPL-2.0) — https://github.com/certifi/python-certifi
+    * tqdm 4.70.1 (MPL-2.0 AND MIT) — https://github.com/tqdm/tqdm
+    * Eigen (MPL-2.0) inside onnxruntime-gpu ThirdPartyNotices.txt
+    * validate-pyproject notice inside setuptools/config/NOTICE
+  Corresponding unmodified source code is available from the upstream
+  repositories listed above.
+- FreeType / PDFium:
+    * Portions of this software are copyright The FreeType Project
+      (www.freetype.org). All rights reserved. (Bundled via Pillow / PDFium.)
+    * PDFium (Apache-2.0 / BSD-3-Clause) and its third-party notices are
+      installed under pypdfium2_raw dist-info.
+- Items requiring explicit organizer confirmation (tracked in LICENSES.md,
+  section 4):
+    * shapely 2.2.0 bundles unmodified libgeos / libgeos_c (LGPL-2.1).
+    * setuptools 80.10.2 vendors autocommand 2.2.2 (LGPL-3.0).
+    * opencv-python-headless 5.1.0.95 bundles unmodified FFmpeg shared
+      libraries (LGPL-2.1) and OpenBLAS/libgfortran/libquadmath.
+    * NVIDIA CUDA 13.2 / cuDNN / cuBLAS / NCCL / Triton NVIDIA binaries
+      are distributed under NVIDIA Software / Proprietary Licenses for GPU
+      execution with PyTorch 2.15.0 and ONNX Runtime GPU 1.32.0.
+    * rapidocr 3.10.1 wheel contains bundled default ONNX files that are NOT
+      loaded at runtime (explicit paths to PP-OCRv6_small_*_onnx are passed).

@@ -1,0 +1,114 @@
+[
+ {
+  "repo": "redmadrobot-rnd/rubert-base-pii-ner",
+  "revision": "c802e8cd26f85d1cf920973ea6f83965a0618d63",
+  "license": "Apache-2.0",
+  "files": [
+   {
+    "path": "LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+   },
+   {
+    "path": "README.md",
+    "sha256": "2bfb4bff70ebcf0ece0cd83c96f44e5d179c7fd5dbe20c5fdcaf2592845900c8"
+   },
+   {
+    "path": "config.json",
+    "sha256": "f4eeba88d1503a56d629195c9307d42c1acf4ce53ab88fdaecfc754fd0745cf9"
+   },
+   {
+    "path": "model.safetensors",
+    "sha256": "2b9510cd99101c05800c3b4bcaeaebb26d285aa3152e49bea09dc5c2a38d4b16"
+   },
+   {
+    "path": "tokenizer.json",
+    "sha256": "f61eee9d0dc18f14c195321a37eadf9e5aeb3a323bc278dec689adeb89dec1b9"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "sha256": "ffe381e31042ba94cb077bf7d5b9cee944dbd0c2a85079b095bea7e5a5a6058b"
+   }
+  ]
+ },
+ {
+  "repo": "hivetrace/gliner-guard-omni",
+  "revision": "763f8aa9a7714dd2c3264f3751acdd5d854c5ac4",
+  "license": "Apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "sha256": "225a6ab2bcf7ed09bdb7bc9d4cce8e62581fc52a31d5a933d468269521161b06"
+   },
+   {
+    "path": "config.json",
+    "sha256": "8732e445974587d871b81760f30b225506d449bceaaf8185f6d226609c0157fe"
+   },
+   {
+    "path": "encoder_config/config.json",
+    "sha256": "86d4ae2764f68260d3c60cb39d8722c541dccb1232afeb62e4b6abce812bfb97"
+   },
+   {
+    "path": "model.safetensors",
+    "sha256": "9dfa23343254da5da32f01657d7b9a1209e76235097f4aebefcbcd94c9d6e634"
+   },
+   {
+    "path": "tokenizer.json",
+    "sha256": "f6df10ec83bea993035b2dd7c39345a3d4fcf23421c2adb6cb4ffc1e6d1bc4b5"
+   },
+   {
+    "path": "tokenizer_config.json",
+    "sha256": "cf297d3554fb563cbb43741bc61ec152c1e307a91bf1a1a8bd29ca91e6d61064"
+   }
+  ]
+ },
+ {
+  "repo": "PaddlePaddle/PP-OCRv6_small_det_onnx",
+  "revision": "28fe5895c24fd108c19eb3e8479f4ab385fbfc62",
+  "license": "Apache-2.0",
+  "files": [
+   {
+    "path": "README.md",
+    "sha256": "e9403667f0f92055d8ce9e73a2beb1002fc489d9342697db74039eb7178bb5fb"
+   },
+   {
+    "path": "inference.json",
+    "sha256": "89240f689a4a77aad75ef55a8df0a15c8e1d4980a327d17e58f24bbadde5aeab"
+   },
+   {
+    "path": "inference.onnx",
+    "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"
+   },
+   {
+    "path": "inference.yml",
+    "sha256": "193f435274bf9f0b5f71a929bbfbcf148282df7e633b34e7c373e8f44741b516"
+   }
+  ]
+ },
+ {
+  "repo": "metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx",
+  "revision": "6d6bc99a3d58f66b029f5f7bc2533c5af432e387",
+  "license": "Apache-2.0",
+  "files": [
+   {
+    "path": "LICENSE",
+    "sha256": "7cee4a0f79107556a3e2db609b15655d07925497ecea3b66c21f43b58ef1616e"
+   },
+   {
+    "path": "NOTICE",
+    "sha256": "5a4a4b6c9e20d1a1be7e3a8ae6d0de82e7bbdd983d3c49404fc70c7b0e2e97e5"
+   },
+   {
+    "path": "README.md",
+    "sha256": "cfb0acbe4494c5c0610680b02820f84af442d0bbeb8bef4a0fb750c0afc0b85a"
+   },
+   {
+    "path": "inference.onnx",
+    "sha256": "2a65cb1e61be839195045783d6d85413374232cbaa7c9713a0c163c0ebf76e53"
+   },
+   {
+    "path": "inference.yml",
+    "sha256": "9769be12eb1ef28811b37913f972eae2296219e725f963477a21b3131ad2bf6a"
+   }
+  ]
+ }
+]
