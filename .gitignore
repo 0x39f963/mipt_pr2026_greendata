@@ -36,5 +36,10 @@
 !/LICENSES.md
 !/assets/
 !/assets/README.md
+!/assets/context.npz
+!/assets/industry.npz
+!/assets/banks.jsonl
+!/assets/captions.json
+!/assets/expiry.json
 !/requirements.txt
 !/tools/stage_upgrade.py
