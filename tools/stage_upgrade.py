@@ -32,11 +32,30 @@ MODULES = {
     "pii/pages": "__init__ layout line_metrics ocr raster requisites rotation tables",
     "pii/rules": ("__init__ cells columns core fields finance identity layout network "
                   "organizations scope wrapped"),
-    "experiments": ("__init__ audit_updates bank_roles candidate captions card_context contact_fields dialogue "
-                    "finance_pass foreign_pass guard_pass international_context login_context "
+    "experiments": ("__init__ accepted_chain audit_r18 audit_updates bank_roles candidate captions card_context contact_fields dialogue "
+                    "fastino_prefilter finance_pass foreign_pass geo_bounds guard_pass international_context login_context m1_runtime "
                     "number_pass passport_fields password_context pay_pass r18_context repeat "
-                    "role_fields team_banks team_salary team_updates upgrade"),
+                    "role_fields salary_rule_k tc_rules team_banks team_salary team_updates upgrade"),
+    "experiments/accepted_rules": "__init__",
+    "experiments/accepted_rules/g1": ("__init__ registry r_r3 r_r4 r_geolokaciya r_vin r_indeks "
+                                      "r_pasport_kem_vydan r_dom_kvartira r_ulica"),
+    "experiments/accepted_rules/g2": ("__init__ registry r_passport_number_series r_swift r_location r_bank "
+                                      "r_inn_fl r_ogrn r_city r_industry r_surname r_organization"),
+    "experiments/accepted_rules/g3": ("__init__ registry r_token r_birth_date r_inn_ul r_card_expiry r_snils "
+                                      "r_vu_number r_vu_series r_pts r_password r_mac r_url r_osago"),
+    "experiments/accepted_rules/g4": ("__init__ registry r_card_cvv r_card_pin r_login r_passport_div_code "
+                                      "r_iban r_email"),
+    "experiments/accepted_rules/g5": ("__init__ registry r_card_pan r_first_name r_ip r_patronymic "
+                                      "r_phone r_esp r_settlement_account r_account r_password_fp"),
+    "experiments/accepted_rules/g6": ("__init__ registry r_corr_account r_bik r_token_fp "
+                                      "r_cookie_fn r_card_pin_fn r_vu_fn r_location_fn r_index_fn"),
+    "experiments/accepted_rules/reserve": ("__init__ registry r_organization_fp r_card_expiry_fn r_card_cvv_fn "
+                                           "r_password_fn r_birth_date_fn r_card_pan_fn"),
+    "experiments/accepted_rules/tc3": "__init__ registry r_tc3_login_fn r_tc3_tech_fp r_tc3_password_fn",
+    "experiments/accepted_rules/b34": ("__init__ registry r_clean_cookie r_clean_salary "
+                                       "r_v1_industry v1_industry_cands"),
 }
+B34_INDUSTRY_MODEL_SHA = "1a09f4a8f7606f233bfc2cd1042ec2968027e51a06a422b9c3dfb43c4149c3d5"
 # Контрольные суммы конфигураций и токенизаторов дополняют закрытую ведомость весов.
 SIDECARS = {
     "nym-pii-multilingual": {
@@ -102,6 +121,11 @@ def plan(profile, root, manifest):
         for name in names.split():
             target = f"{folder}/{name}.py"
             add(target, CODE / target)
+    add(
+        "experiments/accepted_rules/b34/model.npz",
+        CODE / "experiments/accepted_rules/b34/model.npz",
+        B34_INDUSTRY_MODEL_SHA,
+    )
 
     for model in json.loads(read(CODE / "tools/models.json", CODE, BASE_SHA)):
         for spec in model["files"]:

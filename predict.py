@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pii import pipeline, predict_text  # noqa: F401 (функция того же имени, что в примере заказчика)
+from pii.contracts import ResourceLoadError
 from pii.labels import CLASS_TO_CATEGORY
 
 IMAGE_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg"}
@@ -42,7 +43,6 @@ def use_gpu() -> bool:
 
 
 def build_detectors() -> list:
-    from experiments.upgrade import ResourceLoadError
     from pii.ner import GlinerDetector, RubertDetector
     from pii.rules import RuleDetector
 
@@ -65,23 +65,22 @@ def build_detectors() -> list:
 
 
 def build_reader():
-    from experiments.upgrade import ResourceLoadError
     from pii.pages import PageReader
 
     size = os.environ.get("PII_OCR", "small")
     try:
         return PageReader(str(MODELS), size=size, use_gpu=use_gpu())
+    except ResourceLoadError:
+        raise
     except Exception as exc:
         raise ResourceLoadError(f"OCR ({size})", exc) from exc
 
 
 class _DeliveryLoadStop(RuntimeError):
-    """Остановка программы при сбое загрузки обязательной модели или ресурса в режиме поставки."""
+    """Остановка программы при сбое конфигурации или загрузки обязательной модели/ресурса."""
 
 
 def _report_load_error(stage: str, exc: Exception) -> None:
-    from experiments.upgrade import ResourceLoadError
-
     if isinstance(exc, ResourceLoadError):
         detail = exc.public_message
     elif isinstance(exc, ValueError) and any(
@@ -98,6 +97,23 @@ def _report_load_error(stage: str, exc: Exception) -> None:
     )
 
 
+def _clear_outputs(dst: Path, failures: Counter | None = None) -> None:
+    """При остановке на конфигурации/загрузке удаляет старые файлы результатов; об ошибке сообщает явно."""
+    for name in ("text_pred.jsonl", "img_pred.jsonl"):
+        path = dst / name
+        try:
+            if path.is_file() or path.is_symlink():
+                path.unlink()
+        except OSError as exc:
+            print(
+                f"Ошибка очистки предыдущего файла результата {name} ({type(exc).__name__}): "
+                "старые ответы могли сохраниться в выходном каталоге.",
+                file=sys.stderr,
+            )
+            if failures is not None:
+                failures["очистка предыдущих результатов"] += 1
+
+
 def batched(items, size):
     chunk = []
     for x in items:
@@ -109,7 +125,7 @@ def batched(items, size):
         yield chunk
 
 
-def image_files(root: Path, failures: Counter) -> list[Path]:
+def image_files(root: Path, warnings: Counter) -> list[Path]:
     """Каталог по регламенту images, в открытом примере он назван imgs."""
     found: dict[str, Path] = {}
     # images задан в спецификации. Синоним imgs нужен только для старого примера.
@@ -120,7 +136,7 @@ def image_files(root: Path, failures: Counter) -> list[Path]:
         if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
         if path.stem in found:
-            failures["повтор имени изображения"] += 1
+            warnings["повтор имени изображения"] += 1
             continue
         found[path.stem] = path
     return [found[k] for k in sorted(found)]
@@ -165,29 +181,43 @@ class _CoreSearch:
         return pipeline.detect_many(texts, self.detectors)
 
 
-def _texts(src, detectors, failures):
-    path = src / "text_input.jsonl"
-    if not path.exists():
-        return
-    from experiments.upgrade import build, is_delivery_profile
-    strict = is_delivery_profile()
-    reserve = _CoreSearch(detectors)
+def _valid_text(value) -> bool:
+    if not isinstance(value, str):
+        return False
     try:
-        search = build(detectors, MODELS)
-    except Exception as exc:
-        if strict:
-            _report_load_error("ресурсы поставки", exc)
-            failures["загрузка ресурсов поставки"] += 1
-            raise _DeliveryLoadStop() from exc
-        if not detectors:
-            raise
-        failures["загрузка добавок"] += 1
-        search = reserve
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _texts(src, detectors, search, failures, warnings, strict):
+    path = src / "text_input.jsonl"
+    if not path.exists() or search is None:
+        return
+    reserve = _CoreSearch(detectors)
     seen_ids = set()
     # Декодируем по строке, иначе один неверный байт губит и соседние записи.
-    with path.open("rb") as lines:
-        for chunk in batched((line for line in lines if line.strip()), BATCH):
-            docs = []
+    try:
+        stream = path.open("rb")
+    except OSError:
+        warnings["чтение текстов"] += 1
+        return
+    with stream as lines:
+        def _iter_nonempty():
+            while True:
+                try:
+                    raw = next(lines)
+                except StopIteration:
+                    return
+                except OSError:
+                    warnings["чтение текстов"] += 1
+                    return
+                if raw.strip():
+                    yield raw
+
+        for chunk in batched(_iter_nonempty(), BATCH):
+            entries: list[tuple[dict, bool]] = []
             for raw in chunk:
                 try:
                     doc = json.loads(raw.decode("utf-8"))
@@ -195,144 +225,134 @@ def _texts(src, detectors, failures):
                         raise ValueError("Неверный идентификатор")
                     str(doc["id"]).encode("utf-8")
                 except (ValueError, TypeError, KeyError, RecursionError):
-                    failures["нечитаемые строки"] += 1
+                    warnings["нечитаемые строки"] += 1
                     continue
                 if doc["id"] in seen_ids:
-                    failures["повтор идентификатора текста"] += 1
+                    warnings["повтор идентификатора текста"] += 1
                 seen_ids.add(doc["id"])
-                docs.append(doc)
-            if not docs:
+                ok_text = _valid_text(doc.get("text"))
+                if not ok_text:
+                    warnings["нечитаемые строки"] += 1
+                entries.append((doc, ok_text))
+            if not entries:
                 continue
-            try:
-                with pipeline.count_detector_failures(failures):
-                    rows = _text_rows(search, docs)
-            except Exception:
-                # Пакет еще не записан. Повтор не оставит дубликатов при неверном числе ответов.
-                print("Повтор пакета по одному тексту", file=sys.stderr)
-                rows = []
-                for doc in docs:
-                    try:
-                        with pipeline.count_detector_failures(failures):
-                            rows.extend(_text_rows(search, [doc]))
-                    except Exception:
-                        failures["тексты"] += 1
-                        # При отказе добавки не теряем исправные ответы базовых детекторов.
-                        if search is not reserve and detectors and isinstance(doc.get("text"), str):
-                            try:
-                                with pipeline.count_detector_failures(failures):
-                                    rows.extend(_text_rows(reserve, [doc]))
-                                continue
-                            except Exception:
-                                failures["резервный поиск"] += 1
-                        rows.append(_line({"id": doc["id"], "entities": []}))
-            yield from rows
+            valid_docs = [doc for doc, ok in entries if ok]
+            valid_rows: list[bytes] = []
+            if valid_docs:
+                try:
+                    with pipeline.count_detector_failures(failures):
+                        valid_rows = _text_rows(search, valid_docs)
+                except ResourceLoadError as exc:
+                    _report_load_error("ресурсы поставки", exc)
+                    failures["загрузка ресурсов поставки"] += 1
+                    raise _DeliveryLoadStop() from exc
+                except Exception:
+                    # Пакет еще не записан. Повтор не оставит дубликатов при неверном числе ответов.
+                    print("Повтор пакета по одному тексту", file=sys.stderr)
+                    valid_rows = []
+                    for doc in valid_docs:
+                        try:
+                            with pipeline.count_detector_failures(failures):
+                                valid_rows.extend(_text_rows(search, [doc]))
+                        except ResourceLoadError as exc:
+                            _report_load_error("ресурсы поставки", exc)
+                            failures["загрузка ресурсов поставки"] += 1
+                            raise _DeliveryLoadStop() from exc
+                        except Exception:
+                            # При отказе добавки на валидном тексте сохраняем исправные базовые ответы,
+                            # но фиксируем системную ошибку компонента.
+                            if search is not reserve and detectors:
+                                failures["отказ добавки"] += 1
+                                try:
+                                    with pipeline.count_detector_failures(failures):
+                                        valid_rows.extend(_text_rows(reserve, [doc]))
+                                    continue
+                                except ResourceLoadError as exc:
+                                    _report_load_error("основные детекторы", exc)
+                                    failures["загрузка детекторов"] += 1
+                                    raise _DeliveryLoadStop() from exc
+                                except Exception:
+                                    failures["резервный поиск"] += 1
+                            else:
+                                warnings["тексты"] += 1
+                            valid_rows.append(_line({"id": doc["id"], "entities": []}))
+            it = iter(valid_rows)
+            for doc, ok in entries:
+                yield next(it) if ok else _line({"id": doc["id"], "entities": []})
 
 
-def _pages(reader, path, failures):
+def _pages(reader, path, warnings):
     seen = False
     try:
         for page in reader.read_pages(str(path)):
             seen = True
             yield page
+    except ResourceLoadError:
+        raise
     except Exception:
-        failures["чтение страниц"] += 1
+        warnings["чтение страниц"] += 1
         return
     if not seen:
-        failures["файлы без страниц"] += 1
+        warnings["файлы без страниц"] += 1
 
 
-def _images(src, detectors, failures):
-    files = image_files(src, failures)
-    if not files:
+def _images(files, reader, detectors, failures, warnings, strict):
+    if not files or reader is None:
         return
-    from experiments.upgrade import is_delivery_profile
-    try:
-        reader = build_reader()
-    except Exception as exc:
-        if is_delivery_profile():
+    lost = 0
+    for path in files:
+        try:
+            pages = _pages(reader, path, warnings)
+            for page in pages:
+                if type(getattr(page, "page", None)) is not int or page.page < 0:
+                    warnings["страницы без номера"] += 1
+                    continue
+                record = {"id": path.stem, "page": page.page, "entities": []}
+                try:
+                    # PageReader обозначает сбой чтения страницей нулевого размера.
+                    if page.width <= 0 or page.height <= 0:
+                        raise ValueError("Страница не прочитана")
+                    with pipeline.count_detector_failures(failures):
+                        placed = [pipeline.project(s, page) for s in pipeline.detect_page(page, detectors)]
+                    lost += sum(not group for group in placed)
+                    ents = [{"bbox": box_coordinates(b), **entity(b.type, b.confidence)}
+                            for group in placed for b in group]
+                    row = _line({**record, "entities": ents})
+                except ResourceLoadError:
+                    raise
+                except Exception:
+                    warnings["страницы"] += 1
+                    row = _line(record)
+                else:
+                    # Сохранили текстовый слой. Полный отказ страницы уже учтён выше.
+                    if getattr(reader, "partial_ocr_page", None) == page.page:
+                        warnings["неполный OCR"] += 1
+                yield row
+        except ResourceLoadError as exc:
             _report_load_error("модели OCR", exc)
             failures["загрузка моделей OCR"] += 1
             raise _DeliveryLoadStop() from exc
-        raise
-    lost = 0
-    for path in files:
-        for page in _pages(reader, path, failures):
-            if type(getattr(page, "page", None)) is not int or page.page < 0:
-                failures["страницы без номера"] += 1
-                continue
-            record = {"id": path.stem, "page": page.page, "entities": []}
-            try:
-                # PageReader обозначает сбой чтения страницей нулевого размера.
-                if page.width <= 0 or page.height <= 0:
-                    raise ValueError("Страница не прочитана")
-                with pipeline.count_detector_failures(failures):
-                    placed = [pipeline.project(s, page) for s in pipeline.detect_page(page, detectors)]
-                lost += sum(not group for group in placed)
-                ents = [{"bbox": box_coordinates(b), **entity(b.type, b.confidence)}
-                        for group in placed for b in group]
-                row = _line({**record, "entities": ents})
-            except Exception:
-                failures["страницы"] += 1
-                row = _line(record)
-            else:
-                # Сохранили текстовый слой. Полный отказ страницы уже учтён выше.
-                if getattr(reader, "partial_ocr_page", None) == page.page:
-                    failures["неполный OCR"] += 1
-            yield row
     if lost:
-        failures["находок без места на странице"] += lost
+        warnings["находок без места на странице"] += lost
 
 
-def _records(process, src, detectors, failures, stage):
+def _records(producer, failures, stage):
     # Ошибки записи остаются снаружи, чтобы не опубликовать оборванную строку.
     try:
-        yield from process(src, detectors, failures)
+        yield from producer()
     except _DeliveryLoadStop:
         raise
+    except ResourceLoadError as exc:
+        _report_load_error(stage, exc)
+        failures["загрузка ресурсов поставки"] += 1
+        raise _DeliveryLoadStop() from exc
     except Exception:
         failures[stage] += 1
 
 
-def run(src: Path, dst: Path) -> int:
-    # Если выходной путь вложен во входной, mkdir создаст оба каталога.
-    from experiments.upgrade import is_delivery_profile
-    strict = is_delivery_profile()
-    input_ok = src.is_dir()
-    dst.mkdir(parents=True, exist_ok=True)
-    outputs = ((dst / "text_pred.jsonl", _texts, "обработка текстов"),
-               (dst / "img_pred.jsonl", _images, "обработка изображений"))
-    failures = Counter()
-    available = []
-    for path, process, stage in outputs:
-        try:
-            path.touch()
-            available.append((path, process, stage))
-        except OSError:
-            failures["создание результата"] += 1
-    detectors = None
-    if not input_ok:
-        failures["нет входного каталога"] += 1
-    else:
-        try:
-            detectors = build_detectors()
-        except Exception as exc:
-            if strict:
-                _report_load_error("основные детекторы", exc)
-            failures["загрузка детекторов"] += 1
-
-    # После сбоя обработки публикуем только полные строки. Временные файлы на том же диске.
-    with TemporaryDirectory(dir=dst) as temp:
-        for path, process, stage in available:
-            partial = Path(temp) / path.name
-            try:
-                with partial.open("wb") as out:
-                    if detectors is not None:
-                        out.writelines(_records(process, src, detectors, failures, stage))
-                os.replace(partial, path)
-            except _DeliveryLoadStop:
-                break
-            except OSError:
-                failures["запись результата"] += 1
+def _print_summary(failures: Counter, warnings: Counter) -> int:
+    for stage, count in warnings.items():
+        print(f"Предупреждение — {stage}: {count}", file=sys.stderr)
     if failures:
         for stage, count in failures.items():
             print(f"{stage}: {count}", file=sys.stderr)
@@ -341,16 +361,203 @@ def run(src: Path, dst: Path) -> int:
     return 0
 
 
+def run(src: Path, dst: Path) -> int:
+    from experiments import upgrade
+
+    failures = Counter()
+    warnings = Counter()
+
+    # 1. Централизованная проверка конфигурации до выбора режима и обработки любых входов.
+    try:
+        profile, _, _ = upgrade.resolve_config()
+    except ValueError as exc:
+        _clear_outputs(dst, failures)
+        _report_load_error("конфигурация", exc)
+        failures["ошибка конфигурации"] += 1
+        return _print_summary(failures, warnings)
+    strict = profile == upgrade.DELIVERY_PROFILE
+
+    # 2. Проверка входного каталога до создания/публикации выходных файлов.
+    if not src.is_dir():
+        _clear_outputs(dst, failures)
+        failures["нет входного каталога"] += 1
+        return _print_summary(failures, warnings)
+
+    # 3. Загрузка основных моделей.
+    try:
+        detectors = build_detectors()
+    except Exception as exc:
+        _clear_outputs(dst, failures)
+        _report_load_error("основные детекторы", exc)
+        failures["загрузка детекторов"] += 1
+        return _print_summary(failures, warnings)
+
+    # 4. Предзагрузка всех обязательных ресурсов для присутствующих входов ДО публикации результатов.
+    # Любая ошибка загрузки модели или явно заданного ресурса останавливает работу в любом профиле.
+    has_texts = (src / "text_input.jsonl").exists()
+    files = image_files(src, warnings)
+    search = None
+    if has_texts:
+        try:
+            search = upgrade.build(detectors, MODELS)
+        except Exception as exc:
+            _clear_outputs(dst, failures)
+            _report_load_error("ресурсы поставки" if strict else f"ресурсы ({profile})", exc)
+            failures["загрузка ресурсов поставки" if strict else "загрузка ресурсов"] += 1
+            return _print_summary(failures, warnings)
+
+    reader = None
+    if files:
+        try:
+            reader = build_reader()
+            if hasattr(reader, "preload"):
+                reader.preload()
+        except Exception as exc:
+            _clear_outputs(dst, failures)
+            _report_load_error("модели OCR", exc)
+            failures["загрузка моделей OCR"] += 1
+            return _print_summary(failures, warnings)
+
+    # 5. Обработка во временные файлы и публикация обоих файлов только при отсутствии фатальных сбоев загрузки.
+    dst.mkdir(parents=True, exist_ok=True)
+    staged: list[tuple[Path, Path]] = []
+    with TemporaryDirectory(dir=dst) as temp:
+        jobs = (
+            (dst / "text_pred.jsonl",
+             lambda: _texts(src, detectors, search, failures, warnings, strict),
+             "обработка текстов"),
+            (dst / "img_pred.jsonl",
+             lambda: _images(files, reader, detectors, failures, warnings, strict),
+             "обработка изображений"),
+        )
+        try:
+            for path, producer, stage in jobs:
+                partial = Path(temp) / path.name
+                try:
+                    with partial.open("wb") as out:
+                        out.writelines(_records(producer, failures, stage))
+                except _DeliveryLoadStop:
+                    raise
+                except OSError:
+                    failures["запись результата"] += 1
+                else:
+                    staged.append((partial, path))
+        except _DeliveryLoadStop:
+            _clear_outputs(dst, failures)
+            return _print_summary(failures, warnings)
+
+        for partial, path in staged:
+            try:
+                os.replace(partial, path)
+            except OSError:
+                failures["запись результата"] += 1
+
+    return _print_summary(failures, warnings)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--r18-ps-tok5", action="store_true",
+                    help="Включить фильтр audit_r18 ps_tok5 (по умолчанию выключен)")
+    ap.add_argument("--r18-gosnomer", action="store_true",
+                    help="Включить фильтр audit_r18 gosnomer (по умолчанию выключен)")
+    ap.add_argument("--r18-phone", action="store_true",
+                    help="Включить фильтр audit_r18 phone (по умолчанию выключен)")
+    ap.add_argument("--salary-rule-k", action="store_true",
+                    help="Включить правило зарплаты K (по умолчанию выключено)")
+    ap.add_argument("--r2-geo-bounds", action="store_true",
+                    help="Включить правку границ города и местоположения R2 (по умолчанию выключена)")
+    ap.add_argument("--b19-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B19 (38 правил, по умолчанию выключена)")
+    ap.add_argument("--b20-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B20 (45 правил, по умолчанию выключена)")
+    ap.add_argument("--b21-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B21 (47 правил, по умолчанию выключена)")
+    ap.add_argument("--b22-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B22 (48 правил, по умолчанию выключена)")
+    ap.add_argument("--b25-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B25 (52 правила, по умолчанию выключена)")
+    ap.add_argument("--b28-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B28 (55 правил, по умолчанию выключена)")
+    ap.add_argument("--b30-all", action="store_true",
+                    help="Включить полную принятую цепочку B7..B30 (57 правил, по умолчанию выключена)")
+    ap.add_argument("--accepted-all", action="store_true",
+                    help="Включить всю принятую цепочку accepted.json до B30 (по умолчанию выключена)")
+    ap.add_argument("--reserve-all", action="store_true",
+                    help="Включить 7 резервных правил E1/reserve строго после B30 (по умолчанию выключено)")
+    ap.add_argument("--b32-all", action="store_true",
+                    help="Включить кандидата B32: B30 + reserve + TC3 (68/68 правил, по умолчанию выключено)")
+    ap.add_argument("--b34-all", action="store_true",
+                    help="Включить чистый состав B34: B32 без 6 снятых + CLEAN/COOKIE, CLEAN/ЗАРПЛАТА, V1/ОТРАСЛЬ (66 правил, по умолчанию выключено)")
+    ap.add_argument("--m1-position-only", action="store_true",
+                    help="Пресет PII_M1: только ДОЛЖНОСТЬ на свободных местах при пороге 0.7 (по умолчанию выключен)")
+    ap.add_argument("--disable-fastino", action="store_true",
+                    help="Отключить ступень Fastino (по умолчанию выключено)")
+    ap.add_argument("--fastino-prefilter", action="store_true",
+                    help="Включить предфильтр окон Fastino по кандидатам срока карты (по умолчанию выключено)")
+    ap.add_argument("--fastino-gpu", action="store_true",
+                    help="Запускать Fastino на CUDA при наличии GPU (по умолчанию CPU)")
+    ap.add_argument("--guard-single-pass", action="store_true",
+                    help="Один проход Guard вместо трёх на батч (по умолчанию выключено)")
     args = ap.parse_args(argv)
+    overrides: dict[str, str] = {}
+    if args.r18_ps_tok5:
+        overrides["PII_R18_PS_TOK5"] = "1"
+    if args.r18_gosnomer:
+        overrides["PII_R18_GOSNOMER"] = "1"
+    if args.r18_phone:
+        overrides["PII_R18_PHONE"] = "1"
+    if args.salary_rule_k:
+        overrides["PII_SALARY_RULE_K"] = "1"
+    if args.r2_geo_bounds:
+        overrides["PII_R2_GEO_BOUNDS"] = "1"
+    if args.b19_all:
+        overrides["PII_B19_ALL"] = "1"
+    if args.b20_all:
+        overrides["PII_B20_ALL"] = "1"
+    if args.b21_all:
+        overrides["PII_B21_ALL"] = "1"
+    if args.b22_all:
+        overrides["PII_B22_ALL"] = "1"
+    if args.b25_all:
+        overrides["PII_B25_ALL"] = "1"
+    if args.b28_all:
+        overrides["PII_B28_ALL"] = "1"
+    if args.b30_all:
+        overrides["PII_B30_ALL"] = "1"
+    if args.accepted_all:
+        overrides["PII_ACCEPTED_ALL"] = "1"
+    if args.reserve_all:
+        overrides["PII_RESERVE_ALL"] = "1"
+    if args.b32_all:
+        overrides["PII_B32_ALL"] = "1"
+    if args.b34_all:
+        overrides["PII_B34_ALL"] = "1"
+    if args.m1_position_only:
+        overrides["PII_M1_POSITION_ONLY"] = "1"
+    if args.disable_fastino:
+        overrides["PII_DISABLE_FASTINO"] = "1"
+    if args.fastino_prefilter:
+        overrides["PII_FASTINO_PREFILTER"] = "1"
+    if args.fastino_gpu:
+        overrides["PII_FASTINO_GPU"] = "1"
+    if args.guard_single_pass:
+        overrides["PII_GUARD_SINGLE_PASS"] = "1"
+    previous = {k: os.environ.get(k) for k in overrides}
     try:
+        os.environ.update(overrides)
         return run(args.input, args.output)
     except OSError:
         print("Ошибка файловой системы при записи результатов. Всего ошибок: 1", file=sys.stderr)
         return 1
+    finally:
+        for k, old in previous.items():
+            if old is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = old
 
 
 if __name__ == "__main__":

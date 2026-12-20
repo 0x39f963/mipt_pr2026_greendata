@@ -54,6 +54,7 @@ class StageUpgradeTest(unittest.TestCase):
         for folder, names in build.MODULES.items():
             for name in names.split():
                 self.stub(tree / folder / f"{name}.py")
+        self.stub(tree / "experiments/accepted_rules/b34/model.npz")
         for name in ("expiry_runtime", "features_card", "oeg_fields"):
             self.stub(tree / "experiments" / f"{name}.py")
         with patch.object(build, "CODE", tree):
@@ -65,6 +66,20 @@ class StageUpgradeTest(unittest.TestCase):
         self.assertEqual(plans["candidate"], plans["balanced"] | {"experiments/industry.py", "models/industry.npz"})
         self.assertEqual(plans["release"], plans["candidate"])
         self.assertIn("experiments/audit_updates.py", plans["release"])
+        self.assertIn("experiments/audit_r18.py", plans["release"])
+        self.assertIn("experiments/salary_rule_k.py", plans["release"])
+        self.assertIn("experiments/geo_bounds.py", plans["release"])
+        self.assertIn("experiments/m1_runtime.py", plans["release"])
+        self.assertIn("experiments/tc_rules.py", plans["release"])
+        self.assertIn("experiments/accepted_chain.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/g5/r_password_fp.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/g6/r_cookie_fn.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/g6/r_vu_fn.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/g6/r_index_fn.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/b34/r_clean_cookie.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/b34/r_clean_salary.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/b34/r_v1_industry.py", plans["release"])
+        self.assertIn("experiments/accepted_rules/b34/model.npz", plans["release"])
         self.assertIn("experiments/candidate.py", plans["balanced"])
         self.assertEqual(plans["balanced"], plans["fastino"])
         self.assertIn("models/expiry.json", plans["candidate"])

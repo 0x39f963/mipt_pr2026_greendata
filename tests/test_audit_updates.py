@@ -1,6 +1,8 @@
 """Проверки PAN, GUARD2, режима поставки release и переключателя резерва на вымышленных примерах."""
 import os
+import sys
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -8,6 +10,19 @@ from unittest.mock import MagicMock, Mock, patch
 
 from experiments import audit_updates, upgrade
 from pii.contracts import Span
+
+
+@contextmanager
+def _stub_gliner2(fake_gliner):
+    prev = sys.modules.get("gliner2")
+    sys.modules["gliner2"] = SimpleNamespace(GLiNER2=fake_gliner)
+    try:
+        yield
+    finally:
+        if prev is None:
+            sys.modules.pop("gliner2", None)
+        else:
+            sys.modules["gliner2"] = prev
 
 
 def _span(text, fragment, kind, source="rules", confidence=0.95):
@@ -145,7 +160,7 @@ class DeliveryModeSwitchTests(unittest.TestCase):
             fake_gliner.from_pretrained.return_value.to.return_value.eval.return_value = Mock()
             with (
                 patch.dict(os.environ, self._clean_env(env_overrides), clear=True),
-                patch.dict("sys.modules", {"gliner2": SimpleNamespace(GLiNER2=fake_gliner)}),
+                _stub_gliner2(fake_gliner),
                 patch("pii.text_pipeline.TextPipeline", return_value=base),
                 patch("experiments.expiry_runtime.load_filter", return_value=lambda t, s: True),
                 patch("experiments.industry.Industry", return_value=Mock()),
@@ -218,6 +233,38 @@ class DeliveryModeSwitchTests(unittest.TestCase):
             [(text[s.start:s.end], s.type) for s in reserve_out],
             [("80000", "ЗАРПЛАТА"), ("1234567890123456", "КАРТА_PAN")],
         )
+
+    def test_detect_many_order_team_strictly_before_audit(self):
+        """Проверяет порядок team_updates -> audit_updates (перестановка меняет результат и порядок вызовов)."""
+        text = "Полис ОМС 1234567890123456"
+        pan_span = _span(text, "1234567890123456", "КАРТА_PAN", source="rules")
+        base = Mock()
+        base.detect_many.return_value = [[]]
+        model = upgrade.Upgraded(base, ())
+        model.team_variant = "combined"
+        model.audit_variant = "pan_guard2"
+
+        calls = []
+
+        def fake_team(t, found, variant):
+            calls.append(("team", variant))
+            # Имитируем добавление кандидата, который должен быть проверен на следующем шаге audit_updates.
+            return list(found) + [pan_span]
+
+        real_audit = audit_updates.apply
+
+        def tracked_audit(t, found, variant):
+            calls.append(("audit", variant))
+            return real_audit(t, found, variant)
+
+        with (
+            patch("experiments.upgrade.team_updates.apply", side_effect=fake_team),
+            patch("experiments.upgrade.audit_updates.apply", side_effect=tracked_audit),
+        ):
+            out, = model.detect_many([text])
+        # Если бы audit шёл до team, pan_span остался бы в ответе; при team -> audit он снят pan_context.
+        self.assertEqual(calls, [("team", "combined"), ("audit", "pan_guard2")])
+        self.assertEqual(out, [])
 
     def test_missing_resource_raises_resource_load_error_with_name(self):
         with TemporaryDirectory() as folder:
