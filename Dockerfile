@@ -65,6 +65,6 @@ if profile in ("release", "candidate"):
     assert upgrade.resolve_fastino_gpu() is True
     assert upgrade.resolve_guard_single_pass() is True
     assert upgrade.resolve_m1_config(profile) is None
-    print("Dockerfile B34 physical-clean build-check PASSED (66 rules, 0 purged files, 0 C2 code, S1=ON, M1=OFF).")
+    print("Dockerfile build check PASSED (PII_B34_ALL: 66 rules, withdrawn modules absent, subrule C2 absent, S1=ON, M1=OFF).")
 PY
 CMD ["python", "predict.py", "--input", "/data/input", "--output", "/data/output"]

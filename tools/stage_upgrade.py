@@ -240,7 +240,7 @@ def main():
     uuid = subprocess.check_output(
         ["/usr/bin/findmnt", "-n", "-o", "UUID", "-T", str(root)], text=True).strip()
     if uuid != "cf3a12c2-9abb-4eed-ae82-25d53bc5b1b9":
-        raise ValueError("Каталог ресурсов находится вне Kioxia")
+        raise ValueError("Каталог ресурсов находится вне разрешённого раздела")
     files = plan(args.profile, root, args.manifest.absolute())
     size = sum(src.stat().st_size for src, _, _ in files.values())
     gib = (size >> 30) + 1

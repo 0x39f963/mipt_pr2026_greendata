@@ -68,7 +68,7 @@ class AcceptedChainTests(unittest.TestCase):
             ):
                 return upgrade.build([], root)
 
-    def test_all_off_by_default_and_no_kioxia_refs(self):
+    def test_all_off_by_default_and_no_external_refs(self):
         model = self._build_with_stubs({})
         self.assertEqual(model.accepted_rules, ())
         self.assertEqual(model.r18_variants, ())

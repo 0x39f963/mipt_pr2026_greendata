@@ -143,7 +143,7 @@ assert r18_context.load_weights(models / "context.npz") is not None
 assert callable(expiry_runtime.load_filter(models / "expiry.json", "conservative"))
 with numpy.load(models / "industry.npz", allow_pickle=False) as ind:
     assert ind["version"].tolist() == 1 and ind["mode"].tolist() == "near"
-print("Build-time offline verification PASSED (profile=release, B34=66/66, purged=6, 0 C2 code, S1=ON, M1=OFF, TC3_TOKEN=ABSENT).")
+print("Build-time offline verification PASSED (profile=release, PII_B34_ALL: 66/66 rules, 6 withdrawn modules absent, subrule C2 absent, S1=ON, M1=OFF, tc3 TOKEN rule absent).")
 PY
 
 CMD ["python", "predict.py", "--input", "/data/input", "--output", "/data/output"]
