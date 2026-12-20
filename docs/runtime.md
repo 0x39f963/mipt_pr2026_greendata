@@ -16,10 +16,12 @@
 
 | Переменная | Назначение | Поведение по умолчанию |
 |---|---|---|
-| `PII_MODELS` | Каталог базовых локальных весов | Папка `models` рядом с `predict.py` |
-| `PII_OCR` | Размер локальной OCR-модели (`PageReader`) | `small` |
-| `PII_NYM` | Каталог локальной модели `Nym` (`pii/ner/nym.py`) | Не задана, шаг отключен |
-| `PII_CONTEXT` | Путь к файлу весов `.npz` контекстного классификатора | Не задана, шаг отключен |
+| `PII_PROFILE` | Профиль запуска (`release`, исследовательские `main`, `upgrade`, `fastino`, `balanced`, `focused`, `full`, `candidate`) | `release` (`candidate + combined + PAN + GUARD2`) |
+| `PII_DISABLE_PAN` | В режиме `release` снимает фильтр `PAN` (резерв `F30 + GUARD2`) | Не задана (`PAN` включён) |
+| `PII_MODELS` | Каталог базовых локальных весов и ресурсов поставки | Папка `models` рядом с `predict.py` |
+| `PII_OCR` | Размер локальной OCR-модели (`PageReader`: `small` или `medium`) | `small` |
+| `PII_NYM` | Каталог локальной модели `Nym` (`pii/ner/nym.py`) | В `release` — `PII_MODELS/nym-pii-multilingual` (обязателен); в исследовательском `PII_PROFILE=main` — отключён |
+| `PII_CONTEXT` | Путь к файлу весов `.npz` контекстного классификатора | В `release` — `PII_MODELS/context.npz` (обязателен); в исследовательском `PII_PROFILE=main` — отключён |
 
 Особенности `PII_NYM` (`pii/ner/nym.py`):
 - Загружает `tokenizer.json` через `PreTrainedTokenizerFast` и `safetensors` (`local_files_only=True`, `use_safetensors=True`, `trust_remote_code=False`).
@@ -52,16 +54,17 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
 python predict.py --input "$HOME/greendata/in" --output "$HOME/greendata/out"
 ```
 
-Проверка базового режима без опциональных моделей (принудительно на CPU добавьте `CUDA_VISIBLE_DEVICES=""`):
+Проверка исследовательского базового режима `main` без опциональных моделей (принудительно на CPU добавьте `CUDA_VISIBLE_DEVICES=""`):
 
 ```bash
-env -u PII_NYM -u PII_CONTEXT PII_MODELS="$HOME/greendata/models" \
+env -u PII_NYM -u PII_CONTEXT PII_PROFILE=main PII_MODELS="$HOME/greendata/models" \
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
 python predict.py --input "$HOME/greendata/in" --output "$HOME/greendata/out"
 ```
 
 - Обязательные аргументы: `--input` и `--output`. На входе читаются `text_input.jsonl` (пакетами по 64) и `images/` (или `imgs/` с `.pdf`, `.png`, `.jpg`, `.jpeg`).
-- На выходе всегда создаются `text_pred.jsonl` и `img_pred.jsonl`; при отсутствии изображений модули PDF и OCR не загружаются. При доступной CUDA базовые модели и OCR используют GPU, иначе CPU.
+- Настройки конфигурации проверяются до обработки любых входов (включая входы только с изображениями). При ошибке конфигурации или загрузки обязательных моделей/ресурсов (включая предзагрузку обеих моделей OCR `det` и `rec` при наличии изображений) программа завершается с кодом `1` до публикации выходных файлов.
+- При ошибке чтения отдельного входного файла/строки или при находке без координат (`lost > 0`) пишется предупреждение в `stderr` (без текстов документов), остальные результаты сохраняются, код возврата `0`. Системные ошибки (отказ детектора, сбой записи, отсутствие входного каталога) возвращают код `1`. При доступной CUDA базовые модели и OCR используют GPU, иначе CPU.
 
 ## 5. Работа без сети
 
@@ -76,11 +79,11 @@ python predict.py --input "$HOME/greendata/in" --output "$HOME/greendata/out"
 | SciPy | 1.18.1 |
 | scikit-learn | 1.10.0 |
 
-Каталог `PII_NYM` содержит локальную копию `Wismut/nym-pii-multilingual`, ревизия `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca`. Для нее нужны config.json, tokenizer.json и model.safetensors. Загрузчик основных весов ее не устанавливает. Без переменных `PII_NYM` и `PII_CONTEXT` остаются базовые модели, правила и дополнительные проверки текста с уже загруженными моделями. Это другой режим, его метрики сравнивайте отдельно.
+Каталог `PII_NYM` содержит локальную копию `Wismut/nym-pii-multilingual`, ревизия `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca`. Для нее нужны config.json, tokenizer.json и model.safetensors. Загрузчик основных весов ее не устанавливает. В режиме поставки `release` модели `Nym` и `context.npz` обязательны; отключение их без `PII_NYM` и `PII_CONTEXT` возможно только при явном исследовательском профиле `PII_PROFILE=main`. Это другой режим, его метрики сравнивайте отдельно.
 
 ## Проверка поставки и исследовательской сборки
 
-По умолчанию используется режим поставки `PII_PROFILE=release` (`candidate + combined + PAN + GUARD2`). Чтобы снять `PAN` и получить резерв `F30 + GUARD2`, задайте `PII_DISABLE_PAN=1`. В режиме поставки ошибка загрузки любой модели или ресурса останавливает программу с понятным сообщением и ненулевым кодом возврата, без тихого перехода на резервный поиск.
+По умолчанию используется режим поставки `PII_PROFILE=release` (`candidate + combined + PAN + GUARD2`). Чтобы снять `PAN` и получить резерв `F30 + GUARD2`, задайте `PII_DISABLE_PAN=1`. Ошибка конфигурации или загрузки обязательной модели/ресурса (основные детекторы, ресурсы текстового каскада, предзагрузка и поздняя загрузка обеих моделей OCR `det` и `rec`) останавливает программу с понятным сообщением и кодом `1` до публикации выходных файлов, без перехода на резервный поиск.
 
 Для обычного базового запуска без дополнительных весов явно задайте `PII_PROFILE=main` и оставьте `PII_NYM` и `PII_CONTEXT` незаданными. [Состав файлов для каждого профиля](build-upgrade.md). Метки Guard по умолчанию стандартные. Старый опыт с заменой меток воспроизводится только на локальной ревизии 54d25df. В текущем варианте разрешены стандартные метки.
 

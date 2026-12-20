@@ -22,23 +22,30 @@
 
 * Основные модели берутся из models внутри GD_DATA_ROOT строго по tools/models.json.
 * Пакеты берутся из packages/wheels. Файл SHA256SUMS связывает имена wheel с хешами в [requirements.txt](../requirements.txt). Версии и зависимости выбраны по окружению bench. Для контекстного классификатора добавлены scikit-learn, scipy, joblib, cloudpickle, narwhals и threadpoolctl.
-* Закрытая ведомость по умолчанию находится в ../models.sha256 относительно рабочего дерева. Параметр --manifest задает другое расположение внутри GD_DATA_ROOT. В каждой строке идут SHA-256, два пробела и путь к ресурсу. Допустимы абсолютные пути внутри GD_DATA_ROOT либо пути относительно него. Суммы семи допустимых ресурсов закреплены в EXTRA. Для каждого профиля обязательна только его часть. Конфигурации, токенизаторы и материалы лицензий расположены рядом с соответствующими весами. Их перечень и хеши заданы в SIDECARS.
+* Закрытая ведомость по умолчанию находится в ../models.sha256 относительно рабочего дерева. Параметр --manifest задает другое расположение внутри GD_DATA_ROOT. В каждой строке идут SHA-256, два пробела и путь к ресурсу. Допустимы абсолютные пути внутри GD_DATA_ROOT либо пути относительно него. Суммы допустимых ресурсов закреплены в EXTRA (для профиля `release` обязательны 7 ресурсов: `banks.jsonl`, `captions.json`, `context.npz`, `expiry.json`, `industry.npz`, `nym-pii-multilingual/model.safetensors`, `fastino/model.safetensors`). Конфигурации, токенизаторы и материалы лицензий (`SIDECARS`) сборщик подбирает автоматически рядом с весами — поэтому общий файл `resources/SHA256SUMS` из 16 файлов напрямую как `--manifest` не подходит. Ниже приведен полный воспроизводимый пример формирования 7-строчной ведомости и передачи её через `--manifest`.
 * Укажите через --private уже существующий закрытый каталог своего пользователя на том же разделе вне дерева кода. По умолчанию это ../private. Права группы и остальных пользователей должны быть нулевыми.
 
 ## Проверка и подготовка
 
-Первая команда показывает относительные имена и оценку объема. Она читает ведомости и проверяет наличие файлов. Содержимое весов и пакетов на этом шаге не проверяется.
+Сначала подготовьте семистрочную ведомость внутри `$GD_DATA_ROOT` (если стандартная `../models.sha256` отсутствует) и проверьте план. Первая команда сборщика показывает относительные имена и оценку объема. Она читает ведомости и проверяет наличие файлов. Содержимое весов и пакетов на этом шаге не проверяется.
 
 ```bash
 : "${GD_DATA_ROOT:?задайте каталог ресурсов}"
-PROFILE=balanced
-python3 -IB tools/stage_upgrade.py --root "$GD_DATA_ROOT" --profile "$PROFILE" --dry-run
+# REL — путь к каталогу собственных весов относительно GD_DATA_ROOT, у каждой установки свой.
+REL="${GD_MODELS_REL:?задайте путь к каталогу весов относительно GD_DATA_ROOT}"
+MANIFEST="$GD_DATA_ROOT/models.sha256"
+(cd "$GD_DATA_ROOT" && sha256sum \
+  "$REL/banks.jsonl" "$REL/captions.json" "$REL/context.npz" "$REL/expiry.json" \
+  "$REL/industry.npz" "$REL/nym-pii-multilingual/model.safetensors" \
+  "$REL/fastino/model.safetensors") > "$MANIFEST"
+PROFILE=release
+python3 -IB tools/stage_upgrade.py --root "$GD_DATA_ROOT" --manifest "$MANIFEST" --profile "$PROFILE" --dry-run
 ```
 
 Вторая команда создает контекст. Она проверяет контрольные суммы закрытых копий до появления готового каталога. При несовпадении любого хеша публикация контекста прерывается. Уже существующий результат не перезаписывается. При ошибке остановитесь, чтобы случайно не собрать старую версию.
 
 ```bash
-python3 -IB tools/stage_upgrade.py --root "$GD_DATA_ROOT" --profile "$PROFILE" --stage &&
+python3 -IB tools/stage_upgrade.py --root "$GD_DATA_ROOT" --manifest "$MANIFEST" --profile "$PROFILE" --stage &&
 CONTEXT="$(realpath "../private/docker-$PROFILE")" &&
 (cd "$CONTEXT" && sha256sum --check --quiet SHA256SUMS)
 ```
