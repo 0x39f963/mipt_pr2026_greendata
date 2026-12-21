@@ -13,7 +13,7 @@ from pii.rules import finance, network
 from pii.rules.cells import approximate, column_types, form_heading, heading
 from pii.rules.columns import document, semantic, shape, tokens
 from pii.rules.layout import COLUMN
-from . import forms
+from . import forms, repair
 from .requisites import suggestions
 
 
@@ -569,6 +569,8 @@ def bind(page):
             if cell not in cells:
                 cells.append(cell)
     extra = list(forms.fields(page.text, matrix, h, getattr(table, "form_columns", ()))) if form and len(items) >= 4 else []
+    if os.getenv("PII_OCR_REPAIR") == "1":
+        extra += repair.fields(page.text, items, matrix, h, cells)
     if cells or numbers or table.contexts or extra:
         page.text = PageText(page.text)
         if table.contexts:
