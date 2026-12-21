@@ -73,6 +73,10 @@ class PassphraseTest(unittest.TestCase):
             "ПропускPASS: Valid until 2030", "Пароль: Qx123\nАдрес: Ленина дом 123",
             "Password: Qx123\nAddress: Baker street 221", "Новое значение: Ленина дом 123",
             "Новый пароль: Qx123\nГород: Казань офис 123",
+            # Третье ревью.
+            "Пароль: Qx123; Адрес: Ленина дом 123", "Password: Qx123  Address: Baker street 221",
+            "Парольная политика: Смена каждые 180 дней", "Password: Blue sky 1234 USD",
+            "Пароль выдал Иванов доб 123",
         ):
             with self.subTest(text=text):
                 self.assertEqual(self.phrases(text), [])
@@ -109,6 +113,24 @@ class PassphraseTest(unittest.TestCase):
                 self.assertEqual(filter_access(text, kept), kept)
                 kept = [span(text, value, "ПАРОЛЬ", "context")]
                 self.assertEqual(filter_access(text, kept), kept)
+
+    def test_expiry_words_keep_password(self):
+        for text, value in (("Пароль: Лето действует 365 дней", "Лето"), ("Пароль: Лето до 2027 года", "Лето"),
+                            ("Password: Orchid expires 2027", "Orchid"), ("Password: Orchid до 2027 года", "Orchid"),
+                            ("Пароль: Лето\u00a0действует\u00a0365 дней", "Лето")):
+            with self.subTest(text=text):
+                kept = [span(text, value, "ПАРОЛЬ", "label")]
+                self.assertEqual(filter_access(text, kept), kept)
+
+    def test_part_of_first_word_kept(self):
+        text = "Пароль: Летом тепло 1234"
+        kept = [span(text, "Лето", "ПАРОЛЬ", "label")]
+        self.assertEqual(filter_access(text, kept), kept)
+
+    def test_surname_with_extension_kept(self):
+        text = "Пароль выдал Иванов доб 123"
+        kept = [span(text, "Иванов", "ФАМИЛИЯ", "nym")]
+        self.assertEqual(filter_access(text, kept), kept)
 
     def test_no_shape_filters(self):
         """Обрывки, мусор и чужие источники не удаляются: фильтры по форме убраны из правки."""
@@ -148,6 +170,23 @@ class ChainTest(unittest.TestCase):
                 if value:
                     self.assertIn(value, values(text, found, kind))
                 self.assertNotIn("ПАРОЛЬ", [s.type for s in found])
+
+    def test_expiry_in_chain(self):
+        texts = ["Пароль: Лето действует 365 дней", "Пароль: Лето до 2027 года", "Password: Orchid expires 2027",
+                 "Password: Orchid до 2027 года"]
+        for text, found in zip(texts, upgraded().detect_many(texts)):
+            with self.subTest(text=text):
+                self.assertEqual(values(text, found, "ПАРОЛЬ"), [text.split()[1]])
+
+    def test_neighbour_fields_in_chain(self):
+        cases = (("Пароль: Qx123; Адрес: Ленина дом 123", "Ленина дом 123"),
+                 ("Password: Qx123  Address: Baker street 221", "Baker street 221"),
+                 ("Парольная политика: Смена каждые 180 дней", "Смена каждые 180"),
+                 ("Password: Blue sky 1234 USD", "Blue sky 1234"))
+        found = upgraded().detect_many([t for t, _ in cases])
+        for (text, wrong), spans in zip(cases, found):
+            with self.subTest(text=text):
+                self.assertNotIn(wrong, values(text, spans, "ПАРОЛЬ"))
 
     def test_phrase_in_chain(self):
         text = "Пароль от портала: Тихий берег 4821"

@@ -307,12 +307,14 @@ _SPACES = str.maketrans(dict.fromkeys("\u00a0\u202f\u205f" + "".join(map(chr, ra
 # Подпись — целое слово с учётом кириллицы и латиницы: «Passport», «Boarding pass», «ПропускPASS»,
 # «Парламент» не подписи. «_pass» в имени переменной (DB_PASS=) подходит.
 _L = r"[^\W\d_]"
-_SECRET_WORD = (rf"(?<!{_L})(?:парол[ьяеюи]м?|паролем|пар(?:л|ль)(?!{_L})|пар\.)|"
+# Формы слова «пароль» с правой границей: «Парольная политика» не подпись.
+_PASSWORD_FORMS = r"(?:ь|я|ю|е|ем|и|ей|ям|ями|ях)"
+_SECRET_WORD = (rf"(?<!{_L})(?:парол{_PASSWORD_FORMS}(?!{_L})|пар(?:л|ль)(?!{_L})|пар\.)|"
                 rf"(?:(?<!{_L})(?:password|passwd|pwd|passphrase)|(?<=_)pass(?:word)?)(?!{_L})")
 # Пробелы уже приведены к обычным. После числа не идут ещё цифры, звёздочки, «.1»
 # («от 120 000 руб.», «4276 **** 1234», «192.168…»), денежная единица или период оплаты.
 _PHRASE_VALUE = (r"[A-ZА-ЯЁ][a-zа-яё]{2,} {1,2}[a-zа-яё]{2,12} {1,2}\d{3,5}(?![\w-])"
-                 r"(?![ \t]*[\d*]|[.,/:]\d|[ \t]*(?:руб|р\.|₽|\$|€|тыс|млн|k\b|usd|eur|в мес|/мес|в год))")
+                 r"(?![ \t]*[\d*]|[.,/:]\d|[ \t]*(?i:руб|р\.|₽|\$|€|тыс|млн|k\b|usd|eur|в мес|/мес|в год))")
 # Явная подпись: слово «пароль», до 40 знаков пояснения в том же предложении («пароль от портала»,
 # «пароль архива») и разделитель; после двоеточия значение может стоять на следующей строке.
 _PASSPHRASE = re.compile(
@@ -323,10 +325,17 @@ _PASSPHRASE = re.compile(
 # либо прямо перед фразой «вот новый:», «держи доступ:».
 _LOOSE_PHRASE = re.compile(rf"(?:^|(?<=[\n:—«\"'])|(?<=[:—«\"'] ))({_PHRASE_VALUE})", re.M)
 _PASSWORD_WORD = re.compile(
-    rf"(?<!{_L})(?:парол\w*|паорл\w*|прль|п-ль)|(?<!{_L})(?:password|passwd|pwd|passphrase)(?!{_L})", re.I)
+    rf"(?<!{_L})(?:(?:парол|паорл){_PASSWORD_FORMS}(?!{_L})|прль|п-ль)|(?<!{_L})(?:password|passwd|pwd|passphrase)(?!{_L})", re.I)
 _HANDOVER = re.compile(r"(?<![^\W\d_])(?:вот нов(?:ый|ое)|держи(?: ещё один)? доступ)[ \t]*[:—][ \t]*\r?\n?[ \t]*[«\"']?$",
                        re.I)
-_OTHER_LABEL = re.compile(r"\n[^\n:=]{0,40}[:=]")
+# Подпись другого поля на следующей строке или в той же строке после «;», «|», табуляции, двойного пробела.
+_OTHER_LABEL = re.compile(
+    r"\n[^\n:=]{0,40}[:=]"
+    r"|(?:[;|]|\t|  )[^\n:=]{1,40}[:=]"
+    r"|[ \t](?i:адрес|address|город|city)[ \t]*[:=]"
+)
+# Второе слово — срок действия или соседний реквизит: «Лето действует 365 дней», «Иванов доб 123».
+_NOT_PHRASE_SECOND = {"действует", "expires", "valid", "until", "до", "доб", "тел", "добавочный", "код", "пин"}
 _PAY_WORD = re.compile(r"(?<![^\W\d_])(?:оклад|зарплат|заработ|ставк|доход|преми|сумм|цен[аеуы]|стоимост|"
                        r"плат[аеуыи]|выплат)\w*", re.I)
 # «Пароль: Смените его 2026» — указание, а не значение; «Ваш пароль 1234» — подпись, а не значение.
@@ -358,6 +367,8 @@ def _phrase_candidates(text: str):
         words = norm[a:b].split()
         if _IMPERATIVE.fullmatch(words[0]) or _PAY_WORD.search(norm[a:b]) or _PASSWORD_WORD.fullmatch(words[1]):
             continue
+        if words[1].casefold() in _NOT_PHRASE_SECOND:
+            continue
         yield a, b, labelled, a + len(words[0])
 
 
@@ -373,7 +384,7 @@ def passphrases(text: str, spans=()) -> list[tuple[tuple[int, int], list[Span]]]
         over = [s for s in spans if s.start < b and a < s.end]
         if any(s.type == "ПАРОЛЬ" and (s.start, s.end) == (a, b) for s in over):
             continue
-        replace = [s for s in over if s.start == a and s.end <= first and (
+        replace = [s for s in over if s.start == a and s.end == first and (
             s.type == "ПАРОЛЬ" or labelled and s.type in _FIRST_WORD_TYPES and _model(s))]
         if len(replace) == len(over):
             out.append(((a, b), replace))
