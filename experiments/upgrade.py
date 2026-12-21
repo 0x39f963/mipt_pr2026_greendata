@@ -69,6 +69,37 @@ def resolve_guard_single_pass() -> bool:
     return _parse_bool_env("PII_GUARD_SINGLE_PASS")
 
 
+# Строгий список strict_3: типы, для которых модельные детекторы на страницах не запускаются
+# (SKIP_FROM_GLINER: ОТРАСЛЬ, МЕСТО_РОЖДЕНИЯ; industry.npz; Fastino: КАРТА_СРОК).
+PAGE_ADD_TYPES: tuple[str, ...] = ("ОТРАСЛЬ", "МЕСТО_РОЖДЕНИЯ", "КАРТА_СРОК")
+
+
+def resolve_page_add() -> bool:
+    """Возвращает состояние добавлений текстовой цепочки на страницах (по умолчанию выключен)."""
+    return _parse_bool_env("PII_PAGE_ADD")
+
+
+def resolve_page_add_types() -> tuple[str, ...]:
+    """Возвращает список типов для добавлений на страницах (по умолчанию строгие три типа)."""
+    raw = os.environ.get("PII_PAGE_ADD_TYPES")
+    if raw is None or not raw.strip():
+        return PAGE_ADD_TYPES
+    from pii.labels import CLASS_TO_CATEGORY
+
+    result: list[str] = []
+    seen: set[str] = set()
+    for part in raw.split(","):
+        item = part.strip()
+        if not item:
+            raise ValueError("Пустое значение элемента в PII_PAGE_ADD_TYPES")
+        if item not in CLASS_TO_CATEGORY:
+            raise ValueError(f"Неизвестный тип в PII_PAGE_ADD_TYPES: {item}")
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return tuple(result)
+
+
 @contextmanager
 def guard_single_pass_scope(detectors, base_guard, industry_guard, texts: list[str]):
     """Выполняет один проход Guard на минимальном пороге и раздаёт сырые кандидаты оболочкам."""
@@ -185,6 +216,8 @@ def resolve_config() -> tuple[str, str | None, str | None]:
         resolve_fastino_prefilter()
         resolve_fastino_gpu()
         resolve_guard_single_pass()
+        resolve_page_add()
+        resolve_page_add_types()
         resolve_r18_variants(profile)
         resolve_salary_rule_k(profile)
         resolve_r2_geo_bounds(profile)
@@ -202,6 +235,8 @@ def resolve_config() -> tuple[str, str | None, str | None]:
     resolve_fastino_prefilter()
     resolve_fastino_gpu()
     resolve_guard_single_pass()
+    resolve_page_add()
+    resolve_page_add_types()
     resolve_r18_variants(profile)
     resolve_salary_rule_k(profile)
     resolve_r2_geo_bounds(profile)

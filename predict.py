@@ -296,7 +296,49 @@ def _pages(reader, path, warnings):
         warnings["файлы без страниц"] += 1
 
 
-def _images(files, reader, detectors, failures, warnings, strict):
+def _is_cuda_oom(exc: BaseException) -> bool:
+    """Определяет ошибку нехватки видеопамяти для отдельного предупреждения и сохранения базового ответа."""
+    msg = str(exc).lower()
+    return (
+        type(exc).__name__ in {"OutOfMemoryError", "CudaOutOfMemoryError"}
+        or "out of memory" in msg
+        or "cuda error: out of memory" in msg
+    )
+
+
+def merge_page_add(base_spans, chain_spans, text_len: int, allowed_types=None):
+    """Добавляет не пересекающиеся находки цепочки только для разрешенных типов.
+
+    Из взаимно пересекающихся новых предложений оставляет одно: с большей уверенностью,
+    при равенстве более раннее.
+    """
+    from experiments.upgrade import PAGE_ADD_TYPES
+
+    allowed = set(PAGE_ADD_TYPES if allowed_types is None else allowed_types)
+    if not allowed or not chain_spans:
+        return list(base_spans)
+    occupied = bytearray(text_len)
+    for span in base_spans:
+        start = max(0, span.start)
+        end = min(text_len, span.end)
+        if end > start:
+            occupied[start:end] = b"\1" * (end - start)
+    candidates = [
+        span
+        for span in chain_spans
+        if span.type in allowed and 0 <= span.start < span.end <= text_len
+    ]
+    candidates.sort(key=lambda s: (-float(s.confidence), s.start, s.end))
+    extra = []
+    for span in candidates:
+        if not any(occupied[span.start : span.end]):
+            extra.append(span)
+            occupied[span.start : span.end] = b"\1" * (span.end - span.start)
+    extra.sort(key=lambda s: (s.start, s.end))
+    return list(base_spans) + extra
+
+
+def _images(files, reader, detectors, failures, warnings, strict, page_search=None, page_add_types=None):
     if not files or reader is None:
         return
     lost = 0
@@ -313,7 +355,29 @@ def _images(files, reader, detectors, failures, warnings, strict):
                     if page.width <= 0 or page.height <= 0:
                         raise ValueError("Страница не прочитана")
                     with pipeline.count_detector_failures(failures):
-                        placed = [pipeline.project(s, page) for s in pipeline.detect_page(page, detectors)]
+                        spans = pipeline.detect_page(page, detectors)
+                        if page_search is not None:
+                            try:
+                                chain_spans = [
+                                    s for s in page_search.detect_many([page.text])[0]
+                                    if s.end <= len(page.text)
+                                ]
+                                spans = merge_page_add(spans, chain_spans, len(page.text), allowed_types=page_add_types)
+                            except ResourceLoadError:
+                                raise
+                            except Exception as exc:
+                                if _is_cuda_oom(exc):
+                                    torch_mod = sys.modules.get("torch")
+                                    if torch_mod is not None:
+                                        try:
+                                            if torch_mod.cuda.is_initialized():
+                                                torch_mod.cuda.empty_cache()
+                                        except Exception:
+                                            pass
+                                    warnings["нехватка видеопамяти в добавлениях на странице"] += 1
+                                else:
+                                    warnings["добавления на странице не выполнены"] += 1
+                        placed = [pipeline.project(s, page) for s in spans]
                     lost += sum(not group for group in placed)
                     ents = [{"bbox": box_coordinates(b), **entity(b.type, b.confidence)}
                             for group in placed for b in group]
@@ -396,8 +460,10 @@ def run(src: Path, dst: Path) -> int:
     # Любая ошибка загрузки модели или явно заданного ресурса останавливает работу в любом профиле.
     has_texts = (src / "text_input.jsonl").exists()
     files = image_files(src, warnings)
+    page_add = upgrade.resolve_page_add()
+    page_add_types = upgrade.resolve_page_add_types()
     search = None
-    if has_texts:
+    if has_texts or (files and page_add):
         try:
             search = upgrade.build(detectors, MODELS)
         except Exception as exc:
@@ -427,7 +493,11 @@ def run(src: Path, dst: Path) -> int:
              lambda: _texts(src, detectors, search, failures, warnings, strict),
              "обработка текстов"),
             (dst / "img_pred.jsonl",
-             lambda: _images(files, reader, detectors, failures, warnings, strict),
+             lambda: _images(
+                 files, reader, detectors, failures, warnings, strict,
+                 page_search=search if page_add else None,
+                 page_add_types=page_add_types,
+             ),
              "обработка изображений"),
         )
         try:
