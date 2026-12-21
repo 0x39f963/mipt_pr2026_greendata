@@ -223,6 +223,23 @@ def employers(columns):
                 yield span(*a.bounds, "ОРГАНИЗАЦИЯ")
 
 
+JOB_WORDS = {"должность", "должности", "профессия", "профессии", "специальность", "специальности"}
+PAY_WORDS = {"оклад", "оклада", "зарплата", "зарплаты"}
+PAY = re.compile(r"заработн(?:ой|ая)плат|оплат[аы]труда")
+JOB = re.compile(r"[^\W\d_]{3,}(?:[ -][^\W\d_]+){0,5}")
+
+
+def staff_heading(header):
+    """Подпись столбца должности; остальные распознанные подписи нужны для счёта столбцов шапки."""
+    words = tokens(header)
+    # Слово в узкой графе переносится без дефиса, поэтому сравниваем без пробелов.
+    if PAY.search("".join(words)) or PAY_WORDS.intersection(words):
+        return "ЗАРПЛАТА"
+    if JOB_WORDS.intersection(words):
+        return "ДОЛЖНОСТЬ"
+    return semantic(header)
+
+
 def fields(text, matrix, h, columns=()):
     seen = set()
     for found in (passports(text, matrix, h), issuers(matrix, h), packed(text, matrix, h), labelled(matrix),

@@ -19,6 +19,7 @@ from .requisites import suggestions
 
 FORM_TYPES = {"ДАТА_РОЖДЕНИЯ", "ПАСПОРТ", "ПАСПОРТ_НОМЕР", "ПАСПОРТ_СЕРИЯ",
               "ПАСПОРТ_КЕМ_ВЫДАН", "ИНН"}
+STAFF_TYPES = {"ДОЛЖНОСТЬ"}
 
 
 class PageText(str):
@@ -227,6 +228,7 @@ class Table:
         self.y = y - self.angle*x
         vertical = slope(y, l, max(4*h, np.ptp(y)))
         self.x = x - vertical*y
+        self.cx = x  # центр слова без поправки на наклон, в тех же координатах, что края строк
         self.l = l - vertical*y
         self.r = r - vertical*y
         self.height = page.height
@@ -366,8 +368,12 @@ class Table:
                     out.append((a, b))
         return out
 
-    def form_header(self, matrix, start=0, depth=3):
+    def form_header(self, matrix, start=0, depth=3, wanted=FORM_TYPES, lookup=None, raw=False):
         """Ищем нижнюю границу многострочной шапки по первой записи."""
+        lookup = lookup or (lambda h: form_heading(h) or semantic(h))
+        # Просветы записи заданы краями строк без поправки на наклон. С raw слова шапки
+        # берутся в тех же координатах, иначе на странице с отступами столбцы сдвигаются.
+        place = self.cx if raw else self.x
         for j, row in enumerate(matrix[start:], start):
             if j == start or len(row) < 2 or not any(re.search(r"\d", a.value) for a in row):
                 continue
@@ -391,11 +397,11 @@ class Table:
                     below = prev
                     for a in prev:
                         for i in self.by_line[a.start]:
-                            labels[bisect_right(cuts, self.x[i])].append(i)
+                            labels[bisect_right(cuts, place[i])].append(i)
                     headers = [" ".join(self.text[a:b] for a, b in self.parts(ids)) for ids in labels]
-                    kinds = [form_heading(h) or semantic(h) for h in headers]
+                    kinds = [lookup(h) for h in headers]
                     known = sum(bool(k) for k in kinds)
-                    if known >= 2 and FORM_TYPES.intersection(kinds):
+                    if known >= 2 and wanted.intersection(kinds):
                         if not deep:
                             return j, headers, cuts
                         # Верхняя строка глубокой шапки может назвать документ для всей группы.
@@ -447,6 +453,51 @@ class Table:
                         yield kind, [a.bounds]
             if not every:
                 break
+
+    def staff_cells(self, matrix):
+        """Столбец должности под многострочной шапкой, например в перечне вакансий.
+
+        Зарплату этот проход не добавляет: у заказчика она размечается вместе с валютой,
+        а в таких таблицах единицы стоят только в шапке.
+        """
+        start = 0
+        while found := self.form_header(matrix, start, 8, STAFF_TYPES, forms.staff_heading, raw=True):
+            j, headers, cuts = found
+            kinds = [forms.staff_heading(h) for h in headers]
+            start = len(matrix)
+            values = defaultdict(list)
+            for n, row in enumerate(matrix[j:], j):
+                if len(row) < 2 or row[0].y-matrix[n-1][0].y > 3*self.h:
+                    start = max(n, j+1)
+                    break
+                columns = defaultdict(list)
+                for a in row:
+                    ids = self.by_line[a.start]
+                    if not ids:
+                        continue
+                    # Длинное название заходит за просвет первой записи, поэтому столбец задаёт
+                    # начало фрагмента. Число из следующей графы, приклеенное OCR, отделяем.
+                    home = bisect_right(cuts, self.cx[ids[0]])
+                    keep = len(ids)
+                    while keep > 1 and bisect_right(cuts, self.cx[ids[keep-1]]) > home and re.fullmatch(
+                            r"[\d.,/–—-]+", self.word(ids[keep-1])):
+                        keep -= 1
+                    columns[home] += ids[:keep]
+                    for i in ids[keep:]:
+                        columns[bisect_right(cuts, self.cx[i])].append(i)
+                for col, ids in columns.items():
+                    values[col].append(self.parts(ids))
+            # Анкета с подписями слева похожа на таблицу из двух столбцов. В таблице записей
+            # столбцов больше, а среди значений нет подписей других полей.
+            if len(headers) < 3:
+                continue
+            for col, cells in values.items():
+                texts = [" ".join(self.text[a:b] for a, b in parts) for parts in cells]
+                if kinds[col] not in STAFF_TYPES or any(form_heading(v) or semantic(v) for v in texts):
+                    continue
+                for parts, value in zip(cells, texts):
+                    if len(parts) == 1 and forms.JOB.fullmatch(value):
+                        yield kinds[col], parts[0]
 
     def cells(self, matrix):
         # Формы могут повторять шапку перед каждой записью. Каждая
@@ -571,6 +622,10 @@ def bind(page):
     extra = list(forms.fields(page.text, matrix, h, getattr(table, "form_columns", ()))) if form and len(items) >= 4 else []
     if os.getenv("PII_OCR_REPAIR") == "1":
         extra += repair.fields(page.text, items, matrix, h, cells)
+    if os.getenv("PII_PAGE_FIX") == "1" and len(items) >= 4:
+        # Как и поля анкеты, эти находки только дополняют ответ на свободных местах.
+        staff = [forms.span(a, b, kind) for kind, (a, b) in table.staff_cells(matrix)]
+        extra += [s for s in staff if s not in extra]
     if cells or numbers or table.contexts or extra:
         page.text = PageText(page.text)
         if table.contexts:
