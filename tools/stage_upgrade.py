@@ -27,7 +27,7 @@ EXTRA = {
 }
 
 MODULES = {
-    "pii": "__init__ contracts labels pipeline text_pipeline",
+    "pii": "__init__ contracts labels pipeline role_filters text_pipeline",
     "pii/ner": "__init__ config geography gliner nym rubert",
     "pii/pages": "__init__ layout line_metrics ocr raster requisites rotation tables",
     "pii/rules": ("__init__ cells columns core fields finance identity layout network "

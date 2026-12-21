@@ -9,6 +9,7 @@ from experiments.foreign_pass import take
 from . import pipeline
 from .contracts import ResourceLoadError, Span
 from .ner.nym import ACCESS, PAYMENT, Nym
+from .role_filters import filter_roles
 
 
 def additions(text, spans):
@@ -100,5 +101,5 @@ class TextPipeline:
             primary = pipeline._finalize(text, candidates + additions(text, extra))
             found = supplement(text, old, primary, nums, card_votes + bank_votes,
                                login_votes + password_votes)
-            result.append(self._context(text, found))
+            result.append(filter_roles(text, self._context(text, found)))
         return result
