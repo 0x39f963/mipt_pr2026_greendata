@@ -3,6 +3,8 @@
 import re
 from datetime import date
 
+from pii.role_filters import hex_vin
+
 from .core import KEY_SEP, Matches, OTHER, label, pattern
 
 PASSPORT = (r"(?:загран)?паспорт(?:а|у|ом)?(?:\s+(?:рф|гражданина\s+рф|получателя|клиента|владельца|за[её]мщика))?|"
@@ -405,6 +407,8 @@ def detect(out: Matches):
         out.add("ГОСНОМЕР", m.span())
     for kind, key, rx in FIELDS:
         for m in rx.finditer(text):
+            if kind == "VIN" and hex_vin(m[0]):
+                continue
             left = out.left(m.start())
             if key.search(left):
                 out.add(kind, m.span(), 3)

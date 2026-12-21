@@ -5,6 +5,8 @@ from unittest.mock import Mock, patch
 from experiments.upgrade import Upgraded
 from pii.contracts import Span
 from pii.role_filters import filter_roles
+from pii.rules import RuleDetector
+from pii.text_pipeline import TextPipeline
 
 
 def field(text, value, kind, source="context"):
@@ -46,3 +48,24 @@ class RoleTest(unittest.TestCase):
         with patch("experiments.foreign_pass.detect", return_value=([[fast]], 1)), \
                 patch("experiments.upgrade.extra_context", return_value=extra):
             self.assertEqual(engine.detect_many([text]), [[extra[1]]])
+
+    def test_vin_hex(self):
+        for value in ("0xABCDEF123456789", "0XABG123456789012", "A1B2C3DEF12345678"):
+            text = "VIN: " + value
+            self.assertNotIn("VIN", [s.type for s in RuleDetector().detect(text)])
+            self.check("VIN", text, value, False, "model")
+        text = "VIN: XTA 123456 12345678"
+        self.assertIn("VIN", [s.type for s in RuleDetector().detect(text)])
+        self.check("VIN", text, text[5:], True, "check")
+
+    def test_context_vin_whole(self):
+        vin = "XTA12345678901234"
+        for value, text, keep in [
+            (vin, "VIN: " + vin, True), (vin, vin + "5", False),
+            (vin, "0x" + vin, False), (vin[:8], vin, False),
+            ("XTI" + vin[3:], "XTI" + vin[3:], False),
+        ]:
+            span = field(text, value, "VIN")
+            scored = [(span.start, span.end, span.type, span.confidence)]
+            with patch("experiments.r18_context.scored", return_value=scored):
+                self.assertEqual(TextPipeline._context(Mock(), text, []), [span] if keep else [])

@@ -25,5 +25,26 @@ def _expiry_allowed(text: str, span: Span) -> bool:
     return match[1] == "/" or bool(_EXPIRY_CUE.search(left))
 
 
+_VIN = re.compile(r"(?<!\w)[A-HJ-NPR-Za-hj-npr-z0-9]{17}(?!\w)")
+
+
+def hex_vin(value: str) -> bool:
+    compact = re.sub(r"[\s‐‑–—-]", "", value)
+    return compact.lower().startswith("0x") or bool(re.fullmatch(r"[0-9a-fA-F]+", compact))
+
+
+def _allowed(text: str, span: Span) -> bool:
+    if span.type == "КАРТА_СРОК":
+        return _expiry_allowed(text, span)
+    if span.type == "VIN":
+        value = text[span.start:span.end]
+        if hex_vin(value) or text[max(0, span.start - 2):span.start].lower() == "0x":
+            return False
+        if span.source.split(":", 1)[0] == "context":
+            match = _VIN.match(text, span.start)
+            return bool(match and match.end() == span.end and any(c.isdigit() for c in value))
+    return True
+
+
 def filter_roles(text: str, spans: list[Span]) -> list[Span]:
-    return [s for s in spans if s.type != "КАРТА_СРОК" or _expiry_allowed(text, s)]
+    return [s for s in spans if _allowed(text, s)]
