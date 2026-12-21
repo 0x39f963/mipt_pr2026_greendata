@@ -10,10 +10,14 @@ from statistics import median
 import numpy as np
 
 from pii.rules import finance, network
-from pii.rules.cells import approximate, column_types, heading
-from pii.rules.columns import semantic, shape
+from pii.rules.cells import approximate, column_types, form_heading, heading
+from pii.rules.columns import document, semantic, shape, tokens
 from pii.rules.layout import COLUMN
 from .requisites import suggestions
+
+
+FORM_TYPES = {"ДАТА_РОЖДЕНИЯ", "ПАСПОРТ", "ПАСПОРТ_НОМЕР", "ПАСПОРТ_СЕРИЯ",
+              "ПАСПОРТ_КЕМ_ВЫДАН", "ИНН"}
 
 
 class PageText(str):
@@ -360,6 +364,65 @@ class Table:
                     out.append((a, b))
         return out
 
+    def form_header(self, matrix):
+        """Ищем нижнюю границу многострочной шапки по первой записи."""
+        for j, row in enumerate(matrix):
+            if not j or len(row) < 2 or not any(re.search(r"\d", a.value) for a in row):
+                continue
+            if row[-1].center-row[0].center < .18*self.width:
+                continue
+            # Просветы первой записи отделяют подписи даже при отсутствии
+            # общей базовой линии у заголовков соседних столбцов.
+            cuts = [(a.right+b.x)/2 for a, b in zip(row, row[1:])]
+            labels = [[] for _ in row]
+            for prev in reversed(matrix[max(0, j-3):j]):
+                if (row[0].y-prev[0].y > 4.5*self.h
+                        or any(a.height > 2*self.h or a.right-a.x > .65*self.width
+                               or re.search(r"[:=\d]", a.value) for a in prev)):
+                    break
+                for a in prev:
+                    for i in self.by_line[a.start]:
+                        labels[bisect_right(cuts, self.x[i])].append(i)
+                headers = [" ".join(self.text[a:b] for a, b in self.parts(ids)) for ids in labels]
+                kinds = [form_heading(h) or semantic(h) for h in headers]
+                if sum(bool(k) for k in kinds) >= 2 and FORM_TYPES.intersection(kinds):
+                    return j, headers, cuts
+
+    def form_cells(self, matrix):
+        # Для анкеты с подписями слева не распространяем тип на всю строку.
+        for row in matrix:
+            if len(row) == 2 and row[0].right < row[1].x:
+                kind = form_heading(row[0].value)
+                if kind in {"ДАТА_РОЖДЕНИЯ", "ПАСПОРТ_СЕРИЯ", "ПАСПОРТ_КЕМ_ВЫДАН"}:
+                    yield kind, [row[1].bounds]
+
+        found = self.form_header(matrix)
+        if not found:
+            return
+        j, headers, cuts = found
+        values = [[] for _ in headers]
+        entries = []
+        for n, row in enumerate(matrix[j:], j):
+            if len(row) < 2 or row[0].y-matrix[n-1][0].y > 3*self.h:
+                break
+            for a in row:
+                col = bisect_right(cuts, a.center)
+                values[col].append(a.value)
+                entries.append((col, a))
+        kinds = column_types(headers, values, form=True)
+        if kinds:
+            passports = {i for i, h in enumerate(headers) if document(set(tokens(h))) == "ПАСПОРТ"}
+            for col, a in entries:
+                kind = kinds[col]
+                # Общая подпись паспорта может пересекать границу с органом выдачи.
+                pair = re.fullmatch(r"(\d{2}[ -]?\d{2})[ №-]+(\d{6})", a.value)
+                if pair and passports.intersection((col-1, col, col+1)):
+                    # Проверяем части независимо, как в двух соседних ячейках.
+                    yield "ПАСПОРТ_СЕРИЯ", [(a.start, a.start+pair.end(1))]
+                    yield "ПАСПОРТ_НОМЕР", [(a.start+pair.start(2), a.end)]
+                elif kind in FORM_TYPES:
+                    yield kind, [a.bounds]
+
     def cells(self, matrix):
         # Формы могут повторять шапку перед каждой записью. Каждая
         # такая полоса задаёт начало новой области той же сетки.
@@ -474,6 +537,11 @@ def bind(page):
     if not cells:
         cells = list(continued_fields(page, matrix, h))
     numbers = list(suggestions(page, cells)) if len(items) >= 4 else []
+    if len(items) >= 4 and os.getenv("PII_TABLE_HEADER") == "1":
+        # Дополняем исходную разметку, сохраняя привязки вне найденной таблицы.
+        for cell in table.form_cells(matrix):
+            if cell not in cells:
+                cells.append(cell)
     if cells or numbers or table.contexts:
         page.text = PageText(page.text)
         if table.contexts:

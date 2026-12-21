@@ -49,6 +49,21 @@ def heading(value):
     return HEADERS.get(normalize(value))
 
 
+FORM_LABELS = {
+    "числомесяцигодрождения": "ДАТА_РОЖДЕНИЯ",
+    "числомесяцгодрождения": "ДАТА_РОЖДЕНИЯ",
+    "паспортсерия": "ПАСПОРТ_СЕРИЯ",
+    "выдан": "ПАСПОРТ_КЕМ_ВЫДАН",
+    "пп": IGNORE,
+    "фио": "ФИО",
+}
+
+
+def form_heading(value):
+    """Точные подписи для поиска шапки, без голосования по значениям."""
+    return heading(value) or FORM_LABELS.get(normalize(value))
+
+
 def approximate(value):
     # Только внутри уже найденной таблицы. Однозначная замена одной буквы OCR.
     name = normalize(value)
@@ -150,11 +165,12 @@ def empty(value):
             or re.fullmatch(r"см\.? *выше\.?|нет данных|н/д", value, re.I))
 
 
-def column_types(headers, values):
+def column_types(headers, values, *, form=False):
     """Тип действует только в пределах столбца. Неясная шапка не отменяет соседей."""
     if any(re.search(r"[:=]\s*\S", h) or h.endswith(":") for h in headers):
         return
-    kinds = [heading(h) or semantic(h) for h in headers]
+    lookup = form_heading if form else heading
+    kinds = [lookup(h) or semantic(h) for h in headers]
     # Номер или дата прямо в шапке служебного поля — строка
     # реквизитов над документом. Нельзя маскировать текст под ней.
     if any(k == IGNORE and re.search(r"\d{2}", h) for h, k in zip(headers, kinds)):
