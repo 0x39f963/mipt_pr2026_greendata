@@ -195,6 +195,7 @@ class _Boxes(list):
 
     raw_bbox: BBox
     confidence: float | None
+    quad: tuple[tuple[float, float], ...] | None = None
 
 
 class OCR:
@@ -219,7 +220,7 @@ class OCR:
             if self.gpu and _engine_uses_cuda(self.engine) is False:
                 self.gpu = False
 
-    def __call__(self, image, refine_edges=True):
+    def __call__(self, image, refine_edges=True, *, allow_cpu_fallback=True):
         # На узких полосах детектор теряет строку у края. Начало координат сохраняем.
         height, width = image.shape[:2]
         if height < 150 and width > 3*height:
@@ -231,7 +232,7 @@ class OCR:
         except ResourceLoadError:
             raise
         except Exception:
-            if not self.gpu:
+            if not self.gpu or not allow_cpu_fallback:
                 raise
             # Повторяем чтение на CPU и сохраняем этот режим для следующих страниц.
             self.gpu = False
@@ -248,5 +249,6 @@ class OCR:
             # RapidOCR может развернуть вырезанное слово до декодирования.
             # Ось строки надёжнее определять по рамке детектора.
             chars.raw_bbox = bounds(quad)
+            chars.quad = tuple((float(pt[0]), float(pt[1])) for pt in quad)
             chars.confidence = float(scores[i]) if scores is not None else None
             yield text, chars

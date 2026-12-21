@@ -1,5 +1,6 @@
 """Постраничное чтение PDF и растровых изображений."""
 
+import os
 import sys
 import warnings
 from contextlib import closing
@@ -18,10 +19,28 @@ from .line_metrics import ASCENT, DESCENT, fit_ocr_lines
 from .ocr import OCR
 from .raster import read_image, ratio
 from .rotation import read_oriented
-from .tables import bind
+from .tables import PageText, bind
 
 # Исключаем лишний пиксель при округлении вверх в рендере PDFium.
 SCALE = nextafter(150 / 72, 0)
+_DESKEW_TRUE = frozenset({'1', 'true', 'yes', 'on'})
+
+
+def deskew_enabled() -> bool:
+    """Единая проверка флага PII_DESKEW (по умолчанию выключен)."""
+    raw_val = os.environ.get('PII_DESKEW')
+    return raw_val is not None and raw_val.strip().lower() in _DESKEW_TRUE
+
+
+def _attach_reading_glyphs(page: Page, boxes) -> None:
+    """Сохраняет координаты чтения для правил адреса при повороте/выравнивании страницы."""
+    text = page.text
+    if isinstance(text, PageText):
+        text.reading_glyphs = boxes
+        return
+    wrapped = PageText(text)
+    wrapped.reading_glyphs = boxes
+    page.text = wrapped
 
 
 def _turn(box, width, height, angle):
@@ -210,12 +229,27 @@ class PageReader:
 
     def _reset_orientation(self):
         self.last_orientation = dict(angle=0, reason='skipped', elapsed_ms=0, attempts=0)
+        self.last_deskew = dict(angle=0.0, applied=False, reason='skipped', confidence=0.0, elapsed_ms=0.0)
 
     def _scan(self, number, pixels, orientation=1):
         image, lines, self.last_orientation = read_oriented(self.ocr, pixels)
-        height, width = image.shape[:2]
-        result = compose(number, width, height, from_ocr(lines, width, height))
-        fit_ocr_lines(result, image, before_refinement=bind)
+
+        def build(img, ocr_lines):
+            height, width = img.shape[:2]
+            page = compose(number, width, height, from_ocr(ocr_lines, width, height))
+            fit_ocr_lines(page, img, before_refinement=bind)
+            return page
+
+        result = None
+        if deskew_enabled():
+            from pii.pages.deskew import apply_deskew_page
+            result, self.last_deskew = apply_deskew_page(self.ocr, image, lines, build)
+        else:
+            self.last_deskew = dict(angle=0.0, applied=False, reason='disabled', confidence=0.0, elapsed_ms=0.0)
+        if result is None:
+            result = build(image, lines)
+            if self.last_orientation['angle'] or orientation in range(2, 9):
+                _attach_reading_glyphs(result, [g.bbox if g is not None else None for g in result.glyphs])
         return _orient(result, orientation, self.last_orientation['angle'])
 
     def read_pages(self, path: str) -> Iterator[Page]:

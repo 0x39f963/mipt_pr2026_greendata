@@ -107,21 +107,31 @@ def _continues_house(page: Page, span: Span, selected: list[Span]) -> bool:
            for _, parts in (getattr(text, "cells", None) or ()) for lo, hi in parts):
         return False
 
-    prev = next((g for g in glyphs[street.start:street.end] if g), None)
-    cur = next((g for g in glyphs[a:b] if g), None)
-    if not prev or not cur or prev.block_id != cur.block_id or cur.line_id <= prev.line_id:
+    reading = getattr(text, "reading_glyphs", None)
+
+    def _box(idx: int):
+        if reading is not None and idx < len(reading) and reading[idx] is not None:
+            return reading[idx]
+        return glyphs[idx].bbox
+
+    prev_i = next((i for i in range(street.start, street.end) if glyphs[i]), None)
+    cur_i = next((i for i in range(a, b) if glyphs[i]), None)
+    if prev_i is None or cur_i is None:
         return False
-    x, y, _, y2 = prev.bbox
-    u, v, _, v2 = cur.bbox
+    prev, cur = glyphs[prev_i], glyphs[cur_i]
+    if prev.block_id != cur.block_id or cur.line_id <= prev.line_id:
+        return False
+    x, y, _, y2 = _box(prev_i)
+    u, v, _, v2 = _box(cur_i)
     height = max(y2-y, v2-v)
     if abs(x-u) > 2*height or not .4*height <= v-y <= 2*height:
         return False
     # Строки соседней колонки могут читаться между двумя строками адреса.
     if re.search(r"\n[ \t]*\n", text[end:start]):
         return False
-    edge = max(g.bbox[2] for g in glyphs[street.start:end] if g)
-    return not any(g and g.bbox[0] < edge and g.bbox[2] > min(x, u)
-                   for g in glyphs[end+1:start-1])
+    edge = max(_box(i)[2] for i in range(street.start, end) if glyphs[i])
+    return not any(glyphs[i] and _box(i)[0] < edge and _box(i)[2] > min(x, u)
+                   for i in range(end+1, start-1))
 
 
 def extend_address(page: Page, raw: list[Span], selected: list[Span]) -> list[Span]:
