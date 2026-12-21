@@ -83,8 +83,8 @@ class RoleTest(unittest.TestCase):
 
     def test_licence_wins_overlap(self):
         text = "21 МК 345678 22 МК 123456"
-        first = field(text, "21 МК 345678", "ПТС", "label")
-        second = field(text, "22 МК 123456", "ПТС", "label")
+        first = field(text, "21 МК 345678", "ПТС")
+        second = field(text, "22 МК 123456", "ПТС")
         for part in [field(text, "21 МК", "ВУ_СЕРИЯ"), field(text, "345678", "ВУ_НОМЕР")]:
             spans = [first, part, second]
             self.assertEqual(resolve(spans), [part, second])
@@ -92,6 +92,20 @@ class RoleTest(unittest.TestCase):
             scored = [(part.start, part.end, part.type, part.confidence)]
             with patch("experiments.r18_context.scored", return_value=scored):
                 self.assertEqual(TextPipeline._context(Mock(), text, [first, second]), [part, second])
+
+    def test_labelled_pts_keeps_over_weak_licence(self):
+        text = "ПТС: 21 МК 345678"
+        for source in ("label", "check"):
+            pts = field(text, "21 МК 345678", "ПТС", source)
+            for value, kind in (("21 МК", "ВУ_СЕРИЯ"), ("345678", "ВУ_НОМЕР")):
+                for weak in ("context", "model"):
+                    part = field(text, value, kind, weak)
+                    self.assertEqual(resolve([pts, part]), [pts])
+                    scored = [(part.start, part.end, part.type, part.confidence)]
+                    with patch("experiments.r18_context.scored", return_value=scored):
+                        self.assertEqual(TextPipeline._context(Mock(), text, [pts]), [pts])
+                strong = field(text, value, kind, "check")
+                self.assertEqual(resolve([pts, strong]), [strong])
 
     def test_permissions(self):
         for caption, value in [("chmod", "755"), ("права:", "0755"), ("permissions=", "0644")]:

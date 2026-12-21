@@ -101,13 +101,21 @@ def _allowed(text: str, span: Span) -> bool:
     return True
 
 
+def _strong(span: Span) -> bool:
+    return span.source.split(":", 1)[0] in {"label", "check"}
+
+
 def prefer_licence(spans: list[Span], extra=()) -> list[Span]:
-    """Проверяем до выбора по весу, пока видны обе трактовки одной серии."""
+    """Проверяем до выбора по весу, пока видны обе трактовки одной серии.
+
+    ПТС с подписью или проверкой уступает только такой же сильной находке ВУ, не догадке модели.
+    """
     if not any(s.type == "ПТС" for s in spans):
         return spans
     licences = [s for row in (spans, extra) for s in row if s.type in {"ВУ_СЕРИЯ", "ВУ_НОМЕР"}]
     return [s for s in spans if s.type != "ПТС" or not any(
-        s.start < other.end and other.start < s.end for other in licences)]
+        s.start < other.end and other.start < s.end and (_strong(other) or not _strong(s))
+        for other in licences)]
 
 
 def filter_roles(text: str, spans: list[Span]) -> list[Span]:
