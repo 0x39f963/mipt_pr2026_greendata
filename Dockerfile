@@ -51,6 +51,12 @@ ENV PII_B34_ALL=1 \
     PII_FASTINO_PREFILTER=1 \
     PII_FASTINO_GPU=1 \
     PII_GUARD_SINGLE_PASS=1
+# Добавления трёх типов на страницах (список по умолчанию strict_3) и выравнивание малого наклона страницы.
+ENV PII_PAGE_ADD=1 \
+    PII_DESKEW=1 \
+    PII_DESKEW_MIN_DEG=3.0 \
+    PII_DESKEW_MAX_DEG=22.5 \
+    PII_DESKEW_SEARCH_DEG=27.0
 
 # 7. Контрольные проверки внутри образа без сети: зависимости, контрольные суммы моделей, импорты и чтение локальных артефактов.
 RUN --network=none python -m pip check
