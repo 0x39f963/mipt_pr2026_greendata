@@ -149,7 +149,7 @@ STOP = re.compile(r"""[;\n\r"'|]|,\s*(?=\d|\w+[ :=])|(?<!\bг)(?<!\bпос)(?<!\
 # Подпись о выдаче вплотную перед значением, с опечатками («выдн», «выадан»), датой
 # и словом «органом»: «Выдана премия сотруднику …» сюда не подходит.
 _ISSUE_DATE = r"(?:\d{1,2} ?[./-] ?\d{1,2} ?[./-] ?\d{2,4}|\d{4}[./-]\d\d[./-]\d\d|\d{1,2} [а-яё]+ \d{4}(?: г\.?)?)"
-ISSUE_CUE = re.compile(r"(?:\b(?:кем\s+)?(?:вы?[а-яё]{0,2}д[а-яё]{0,2}н[а-яё]{0,4}|выда[а-яё]{0,4}|выд\.)"
+ISSUE_CUE = re.compile(r"(?:\b(?:кем\s+)?(?:вы[а-яё]{0,2}д[а-яё]{0,2}н[а-яё]{0,4}|выда[а-яё]{0,4}|выд\.)"
                        r"(?:\s+(?:паспорт\w*|пасп\.?|псп\.?))?"
                        rf"(?:\s+{_ISSUE_DATE})?(?:\s+(?:органом|орган|организацией|отделом|отделением|подразделением|в|через))?"
                        r"|\bорган\w*,?\s+(?:выдач\w*|выда\w*|оформ\w*)[^\n:;]{0,48}"
@@ -161,15 +161,20 @@ PASSPORT_WORD = re.compile(r"паспорт\w*|пасп\b|псп\b|passport|ра
                            r"удостоверени\w* личности|удостоверяющ\w* личность|подтверждающ\w* личность", re.I)
 DOCUMENT_CUE = re.compile(rf"{PASSPORT_WORD.pattern}|докумен\w*|бланк\w*|папк\w*", re.I)
 # Другой документ, упомянутый после паспорта, забирает роль органа на себя.
-OTHER_DOC_CUE = re.compile(r"водительск\w*|\bправ[аы]?\b|\bВУ\b|свидетельств\w*|полис\w*|диплом\w*|лицензи\w*|"
+OTHER_DOC_CUE = re.compile(r"certificat\w*|сертификат\w*|водительск\w*|\bправ[аы]?\b|\bВУ\b|свидетельств\w*|полис\w*|диплом\w*|лицензи\w*|"
                            r"пропуск\w*|справк\w*|удостоверени\w*(?! личности)|driver\w*|licen[cs]e", re.I)
 # Серия и номер паспорта рядом со значением; код подразделения только с подписью.
-PASSPORT_NEAR = re.compile(r"(?<!\d)\d{2} ?\d{2}[\s;,№]{1,4}\d{6}(?!\d)|код\w*(?: подразделения)?[^\d\n]{0,12}\d{3}-\d{3}(?!\d)", re.I)
+PASSPORT_NEAR = re.compile(r"(?<!\d)\d{2} ?\d{2}[\s;,№]{1,4}\d{6}(?!\d)|"
+                           r"\bкод(?:\s+подр(?:азделения|\.)?)?[ \t:№=-]*\d{3}-\d{3}(?!\d)", re.I)
 # Ведомство как работодатель или участник новости: вакансия, пресс-служба, сотрудник.
-AGENCY_ROLE = re.compile(r"(?:пресс-?\w*|служб\w*|центр\w*|начальник\w*|участков\w*|полици\w*|полицейск\w*|"
-                         r"сотрудник\w*|руководител\w*|сообщи\w*|заяви\w*|следовател\w*|ваканси\w*|должност\w*|"
-                         r"работодател\w*|работа\w*|employer|employ\w*|job|required|требу\w*|преми\w*|отч[её]т\w*)"
-                         r"[^\n.;]{0,40}\s*$", re.I)
+_ROLE_WORDS = (r"пресс-?\w*|служб\w*|центр\w*|начальник\w*|участков\w*|полици\w*|полицейск\w*|"
+               r"сотрудник\w*|руководител\w*|сообщи\w*|заяви\w*|следовател\w*|ваканси\w*|должност\w*|"
+               r"работодател\w*|работа\w*|employer|employ\w*|job|required|требу\w*|преми\w*|отч[её]т\w*|"
+               r"company|organi[sz]ation|компани\w*|получател\w*|ответчик\w*|истц\w*|адресат\w*|"
+               r"направ\w*|отправ\w*|обращ\w*|запрос\w*|жалоб\w*|наград\w*|грамот\w*")
+AGENCY_ROLE = re.compile(rf"(?:{_ROLE_WORDS})[^\n.;]{{0,40}}\s*$", re.I)
+# Конфликтующая роль внутри самой фразы о выдаче: «орган выдачи премии сотруднику».
+ROLE_IN_CUE = re.compile(rf"(?:{_ROLE_WORDS})", re.I)
 
 def authority_value(text, start):
     tail = text[start:start+180]
@@ -203,10 +208,19 @@ AGENCY = re.compile(r"(?<!\w)(?:(?:ТП ?№? ?\d+\s+)?(?:ГУ|О|МО|ТП(?: ?
                     r"(?:\s+(?:России|РОССИИ|РФ))?\s+(?:по|ПО)\s+[^\n\\;|»\",:]{3,80}?"
                     rf"(?:(?<=\Wобл\.)(?=\s|$)(?!\s+в\s)|(?=[\\;|»\",:\n]|{_ABBR}\.(?:\s|$)|$|\s—|\s+\d"
                     rf"|\s+(?=[а-яё])(?!{_PLACE_WORD})|\s+[\w-]+[ \t]*[:=]"
-                    r"|(?i:\s+(?:дата|код|адрес|серия|номер|выдан\w*|date|issued|unit|city|status)\b)))")
+                    r"|(?i:\s+(?:дата|код|адрес|серия|номер|выдан\w*|фио|date|issued|unit|city|status|name|phone|address)\b)"
+                    r"|\s+(?=[a-z])))")
 # Перенос строки скана внутри территории: «по Московской\nобласти».
 _AGENCY_BREAK = re.compile(r"\r?\n(?=[ \t]*(?:области|обл\b|края|краю|району|района|округу|округа|республике|"
                            r"и\s+(?:[А-ЯЁ]|област|обл\b|кра)|в\s+г(?:\.|ороде)))", re.I)
+
+
+def _join_breaks(text):
+    """Перенос строки внутри территории заменяется пробелами той же длины."""
+    def keep(br):
+        return " " * len(br[0]) if CONTINUATION.search(text[max(0, br.start()-20):br.start()]) else br[0]
+    text = re.sub(r"\r?\n", keep, text)
+    return _AGENCY_BREAK.sub(lambda br: " " * len(br[0]), text)
 
 def issuing_authorities(text):
     """Орган выдачи паспорта целиком: (начало, конец, ранг).
@@ -221,7 +235,7 @@ def issuing_authorities(text):
         left = text[max(0, a-96):a]
         if ISSUER.search(left) or re.search(r"\bкем выдан\b[^\n]{0,40}\n[^;\n]{0,50}$", left, re.I):
             found.append((a, a+len(authority_value(text, a)), 3))
-    joined = _AGENCY_BREAK.sub(lambda br: " " * len(br[0]), text)
+    joined = _join_breaks(text)
     for m in AGENCY.finditer(joined):
         a, b = m.span()
         if any(x < b and a < y for x, y, _ in found):
@@ -232,7 +246,10 @@ def issuing_authorities(text):
         if other and (not passport or other[-1].start() > passport[-1].start()):
             continue
         near = PASSPORT_NEAR.search(text, max(0, a-200), min(len(text), b+200))
-        if ISSUE_CUE.search(l80) or not AGENCY_ROLE.search(l80) and (DOCUMENT_CUE.search(text[max(0, a-400):a]) or near):
+        cue = ISSUE_CUE.search(l80)
+        if cue and ROLE_IN_CUE.search(cue[0]):
+            cue = None
+        if cue or not AGENCY_ROLE.search(l80) and (DOCUMENT_CUE.search(text[max(0, a-400):a]) or near):
             value = _AGENCY_TAIL.sub("", m[0].rstrip()).rstrip()
             if value.count("(") < value.count(")"):
                 value = value.rstrip(")").rstrip()

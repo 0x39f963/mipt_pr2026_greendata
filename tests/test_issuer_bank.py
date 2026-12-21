@@ -53,6 +53,16 @@ class FullBankTests(unittest.TestCase):
         self.assertEqual(full_banks(text), [])
         self.assertIn(("ОРГАНИЗАЦИЯ", "ООО «Лира»"), found(text))
 
+    def test_neighbour_quotes_and_case(self):
+        # Другие кавычки, строчное «получателя» и табуляция после «БАНК»: организация остаётся целой.
+        for text in ('ООО «Лира» БАНК "Ветер"', "ООО «Лира» БАНК “Ветер”",
+                     "ООО «Лира» БАНК получателя: ПАО «Ветер»", 'ООО «Лира» БАНК\t"Ветер"'):
+            with self.subTest(text=text):
+                self.assertEqual(full_banks(text), [])
+                result = found(text)
+                self.assertIn(("ОРГАНИЗАЦИЯ", "ООО «Лира»"), result)
+                self.assertFalse(any("Лира" in v for k, v in result if k == "БАНК"))
+
     def test_bank_word_wins_over_org_field(self):
         # «Банк … (ПАО)» остаётся банком и после подписи организации.
         text = "Обслуживающая организация: Банк Факел (АО)"
@@ -111,6 +121,43 @@ class IssuerTests(unittest.TestCase):
                 self.assertEqual(self.spans(text), [])
                 org = Span(text.index("ГУ"), len(text.rstrip(".")), "ОРГАНИЗАЦИЯ", .99, "model:test")
                 self.assertNotIn("ПАСПОРТ_КЕМ_ВЫДАН", [k for k, _ in found(text, extra=[org])])
+
+    def test_critic2_roles(self):
+        for text in ("Документы направлены в ГУ МВД России по Москве",
+                     "Код заказа 123-456. ГУ МВД России по Москве",
+                     "В списке виден ГУ МВД России по Москве",
+                     "Орган выдачи премии сотруднику ГУ МВД России по Москве",
+                     "Passport required. Company: ГУ МВД России по Москве",
+                     "Certificate issuer_name: ГУ МВД России по Москве"):
+            with self.subTest(text=text):
+                self.assertEqual(self.spans(text), [])
+                org = Span(text.index("ГУ"), len(text), "ОРГАНИЗАЦИЯ", .99, "model:test")
+                self.assertIn(("ОРГАНИЗАЦИЯ", "ГУ МВД России по Москве"), found(text, extra=[org]))
+
+    def test_critic2_bounds(self):
+        for text, value in [
+            ("Паспорт: ГУ МВД России по Республике\nТатарстан", "ГУ МВД России по Республике\nТатарстан"),
+            ("Паспорт: ГУ МВД России по гор.\nЛадожску", "ГУ МВД России по гор.\nЛадожску"),
+            ("Паспорт: ГУ МВД России по г.\r\nМоскве", "ГУ МВД России по г.\r\nМоскве"),
+            ("Passport: ГУ МВД России по Москве phone number: 123", "ГУ МВД России по Москве"),
+            ("Passport: ГУ МВД России по Москве lives in London", "ГУ МВД России по Москве"),
+            ("Паспорт: ГУ МВД России по Москве ФИО ИВАНОВ ИВАН ИВАНОВИЧ", "ГУ МВД России по Москве"),
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual([v for v, _ in self.spans(text)], [value])
+                exact = Span(text.index("ГУ"), text.index("ГУ") + len(value), "ПАСПОРТ_КЕМ_ВЫДАН", .99, "model:test")
+                self.assertIn(("ПАСПОРТ_КЕМ_ВЫДАН", value), found(text, extra=[exact]))
+
+    def test_form_page_next_line_caption(self):
+        # Бланк без текстовой подписи: правило не приклеивает следующую строку к значению анкеты.
+        from tests.test_table_form import page_with_rows
+        from pii.pages.tables import bind
+        page = page_with_rows([[(220, "Анкета")], [(300, "12 34 567890")], [(300, "ГУ МВД России по Москве")],
+                               [(300, "ОБЛ. РЕГИСТРАЦИИ")]], step=14)
+        with patch.dict(os.environ, {"PII_TABLE_FORM": "1"}):
+            bind(page)
+        issuers = [v for k, v in found(page.text) if k == "ПАСПОРТ_КЕМ_ВЫДАН"]
+        self.assertEqual(issuers, ["ГУ МВД России по Москве"])
 
     def test_critic_bounds(self):
         for text, value in [
