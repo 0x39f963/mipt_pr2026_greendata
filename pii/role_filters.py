@@ -298,64 +298,116 @@ def filter_roles(text: str, spans: list[Span]) -> list[Span]:
     return prefer_licence([s for s in spans if _allowed(text, s)])
 
 
+# Неразрывные и узкие пробелы как обычные, смещения не меняются (как NORMALIZE в pii.rules.core,
+# импорт оттуда дал бы цикл).
+_SPACES = str.maketrans(dict.fromkeys("\u00a0\u202f\u205f" + "".join(map(chr, range(0x2002, 0x200b))), " "))
+
+
 # Учётные данные. Пароль-фраза «Слово слово 1234»: значение идёт до числа, а не до первого пробела.
-_SECRET_WORD = (r"(?<![^\W\d_])(?:парол[ьяеюи]м?|пар(?:л|ль)\b|пар\.|секрет\w*|password|passwd|pwd|"
-                r"passphrase|_pass(?:word)?|pass\b|secret)")
-# После числа не идут ещё цифры, звёздочки или «.1»: «от 120 000 руб.», «4276 **** 1234», «192.168…».
-_PHRASE_VALUE = r"[A-ZА-ЯЁ][a-zа-яё]{2,}[ ][a-zа-яё]{2,12}[ ]\d{3,5}(?![\w-])(?![ \t]*[\d*]|[.,/:]\d)"
+# Английские слова — целиком: «pass» внутри «Passport» не подпись. «_pass» из имени переменной подходит.
+_SECRET_WORD = (r"(?<![^\W\d_])(?:парол[ьяеюи]м?|пар(?:л|ль)\b|пар\.)|"
+                r"(?<![a-z])(?:password|passwd|pwd|passphrase|pass)(?![a-z])")
+# Пробелы уже приведены NORMALIZE к обычным. После числа не идут ещё цифры, звёздочки, «.1»
+# («от 120 000 руб.», «4276 **** 1234», «192.168…»), денежная единица или период оплаты.
+_PHRASE_VALUE = (r"[A-ZА-ЯЁ][a-zа-яё]{2,} {1,2}[a-zа-яё]{2,12} {1,2}\d{3,5}(?![\w-])"
+                 r"(?![ \t]*[\d*]|[.,/:]\d|[ \t]*(?:руб|р\.|₽|\$|€|тыс|млн|k\b|usd|eur|в мес|/мес|в год))")
 # Между словом и значением — пояснение в том же предложении («пароль от портала:», «пароль архива»)
 # и разделитель, после двоеточия значение может стоять на следующей строке.
 _PASSPHRASE = re.compile(
     rf"(?i:{_SECRET_WORD})[\"']?[^\n.;!?:=«\"—]{{0,40}}?(?:[ \t]*[:=—][ \t]*\r?\n?[ \t]*|[ \t]+)[«\"']?"
     rf"({_PHRASE_VALUE})")
-# Без подписи рядом («вот новый: …», «держи доступ: …», строка после «отправляю следующей строкой»):
-# значение начинает строку или стоит после двоеточия, тире, черты таблицы, кавычки,
-# а выше в пределах 120 знаков есть слово о доступе.
+# Без подписи рядом: значение начинает строку или стоит после двоеточия, тире, черты таблицы,
+# кавычки, а выше в пределах 120 знаков есть слово о пароле или явная передача доступа
+# («вот новый:», «держи доступ:»). Отдельные «новый», «ключ», «вход» не считаются.
 _LOOSE_PHRASE = re.compile(rf"(?:^|(?<=[\n:—|«\"'])|(?<=[:—|«\"'] ))({_PHRASE_VALUE})", re.M)
 _ACCESS_CUE = re.compile(
-    r"парол|паорл|прль|п-ль|пар\.|парл|секрет|ключ|доступ|вход|нов(?:ый|ое)|держи|введ|ввёл|ввел|ввести|ввод|"
-    r"password|pass|pwd|secret|credential", re.I)
+    r"(?<![^\W\d_])(?:парол\w*|паорл\w*|прль|п-ль|пар\.|парл\w*|вот нов(?:ый|ое)|держи(?: ещё один)? доступ|"
+    r"нов(?:ый|ое) значение)|(?<![a-z])(?:password|passwd|pwd|passphrase|credentials?)(?![a-z])", re.I)
+_PAY_WORD = re.compile(r"(?<![^\W\d_])(?:оклад|зарплат|заработ|ставк|доход|преми|сумм|цен[аеуы]|стоимост|"
+                       r"плат[аеуыи]|выплат)\w*", re.I)
 # «Пароль: Смените его 2026» — указание, а не значение.
 _IMPERATIVE = re.compile(r"[^\W\d_]+(?:ите|йте)", re.I)
-# Перекрытие с этими типами — первое слово фразы, принятое за имя, улицу или организацию.
+# Первое слово фразы источники могут принять за имя, улицу или организацию, это слабые находки.
+# Пересечение с остальными типами или с подписанной находкой отменяет фразу.
 _PHRASE_OVERLAP = {"ПАРОЛЬ", "ЛОГИН", "ИМЯ", "ФАМИЛИЯ", "УЛИЦА", "ОРГАНИЗАЦИЯ", "ГОРОД"}
-_PASSWORD_CUE = re.compile(r"парол|pass|pwd|секрет|secret|://|identified|кодов", re.I)
+_PASSWORD_CUE = re.compile(r"парол|паорл|пар\.|pass|pwd|секрет|secret|://|identified|кодов|cred|учётн|учетн", re.I)
+# Латинские буквы того же начертания внутри русской подписи после OCR: «Пapоль».
+_HOMOGLYPHS = str.maketrans("aceopxykACEOPXHKMTB", "асеорхукАСЕОРХНКМТВ")
+_LOGIN_CUE = re.compile(r"(?:логин|login|user(?:name)?|пользовател\w*|уч[её]тн\w*(?: запис\w*)?)[\s:=]*$", re.I)
 
 
-def passphrases(text: str) -> list[tuple[int, int]]:
-    found = [m.span(1) for m in _PASSPHRASE.finditer(text)]
-    for m in _LOOSE_PHRASE.finditer(text):
-        if (_ACCESS_CUE.search(text[max(0, m.start() - 120):m.start()])
+def _phrase_candidates(text: str):
+    """(начало, конец, указание) для каждой формы «Слово слово 1234» рядом с паролем."""
+    norm = text.translate(_SPACES)
+    found = [m.span(1) for m in _PASSPHRASE.finditer(norm)]
+    for m in _LOOSE_PHRASE.finditer(norm):
+        if (_ACCESS_CUE.search(norm[max(0, m.start() - 120):m.start()])
                 and not any(a < m.end(1) and m.start(1) < b for a, b in found)):
             found.append(m.span(1))
-    return sorted(s for s in found if not _IMPERATIVE.fullmatch(text[s[0]:s[1]].split(" ", 1)[0]))
+    for a, b in sorted(found):
+        value = norm[a:b]
+        yield a, b, bool(_IMPERATIVE.fullmatch(value.split(" ", 1)[0]) or _PAY_WORD.search(value))
+
+
+def passphrases(text: str, spans=()) -> list[tuple[int, int]]:
+    """Фразы, которые можно поставить вместо находок spans."""
+    out = []
+    for a, b, bad in _phrase_candidates(text):
+        over = [s for s in spans if s.start < b and a < s.end]
+        if bad:
+            continue
+        # Подписанный пароль, который покрывает фразу («Blue sky 1234#Ab», «…4821!»), остаётся целиком.
+        if any(s.type == "ПАРОЛЬ" and s.start <= a and b <= s.end and (s.start, s.end) != (a, b) for s in over):
+            continue
+        if any(s.type not in _PHRASE_OVERLAP or (_strong(s) and s.type != "ПАРОЛЬ") for s in over):
+            continue
+        out.append((a, b))
+    return out
+
+
+def _instruction(text: str, span: Span) -> bool:
+    """Первое слово указания «Смените его 2026», принятое за пароль."""
+    return span.type == "ПАРОЛЬ" and any(
+        bad and a == span.start and span.end <= b for a, b, bad in _phrase_candidates(text))
 
 
 def _login_fragment(text: str, span: Span) -> bool:
-    """Логин вплотную к букве — обрывок слова; перед «=», «(», «[» — имя переменной или вызов."""
-    return bool(span.start and (text[span.start - 1].isalnum() or text[span.start - 1] == "_")
-                or re.match(r"[\w=(\[]", text[span.end:span.end + 1]))
+    """Логин вплотную к букве — обрывок слова; перед «=», «(», «[» — имя переменной или вызов.
+
+    Склейку OCR «Логинivanov» обрывком не считаем.
+    """
+    left = text[max(0, span.start - 24):span.start]
+    if span.start and (left[-1].isalnum() or left[-1] == "_"):
+        return not _LOGIN_CUE.search(left)
+    return bool(re.match(r"[\w=(\[]", text[span.end:span.end + 1]))
 
 
 def _password_junk(text: str, span: Span) -> bool:
     """Слово из одних букв без слова «пароль» рядом или кусок кода: «,x», «x=», «obj.attr[»."""
     value = text[span.start:span.end]
-    if value.isalpha() and not _PASSWORD_CUE.search(text[max(0, span.start - 60):span.start]):
+    # Заголовок столбца «Password» может стоять на несколько строк выше.
+    near = text[max(0, span.start - 200):span.end + 40]
+    if value.isalpha() and not (_PASSWORD_CUE.search(near) or _PASSWORD_CUE.search(near.translate(_HOMOGLYPHS))):
         return True
     return bool(re.search(r"^,|[\[=:]$|\w\.\w+\[", value))
 
 
 def filter_access(text: str, spans: list[Span]) -> list[Span]:
-    """Последний шаг для логина и пароля: видна вся строка и все находки источников."""
-    phrases = passphrases(text)
+    """Последний шаг для логина и пароля: видна вся строка и все находки источников.
+
+    Вызывается один раз, в самом конце: раньше занятый фразой интервал мешал бы
+    следующим правилам (сумма оклада). Подписанные находки (label, check) не удаляются.
+    """
+    phrases = passphrases(text, spans)
     out = []
     for span in spans:
         if any(span.start < b and a < span.end for a, b in phrases) and span.type in _PHRASE_OVERLAP:
             continue
-        if span.type == "ЛОГИН" and _login_fragment(text, span):
-            continue
-        if span.type == "ПАРОЛЬ" and _password_junk(text, span):
-            continue
+        if not _strong(span):
+            if span.type == "ЛОГИН" and _login_fragment(text, span):
+                continue
+            if span.type == "ПАРОЛЬ" and (_password_junk(text, span) or _instruction(text, span)):
+                continue
         out.append(span)
     out += [Span(a, b, "ПАРОЛЬ", .9, "label") for a, b in phrases]
     return out

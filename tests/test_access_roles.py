@@ -1,15 +1,17 @@
 """Пароль-фраза и лишние логины и пароли. Синтетические строки."""
+import os
 import unittest
+from unittest.mock import patch
 
 from pii.contracts import Span
 from pii.role_filters import filter_access, passphrases
 
 
-def span(text, value, kind, nth=0):
+def span(text, value, kind, nth=0, source="context"):
     a = -1
     for _ in range(nth + 1):
         a = text.index(value, a + 1)
-    return Span(a, a + len(value), kind, .9, "context")
+    return Span(a, a + len(value), kind, .9, source)
 
 
 def values(text, spans, kind):
@@ -38,6 +40,17 @@ class PassphraseTest(unittest.TestCase):
         self.assertEqual(self.phrases("Восстановить доступ.\nКарта мир 4276 **** 1234"), [])
         # Без слова о доступе рядом форма ничего не значит.
         self.assertEqual(self.phrases("Адрес склада:\nЛенина дом 12"), [])
+        # Замечания критика: «новый», «секретарь», «Passport», суммы оплаты.
+        for text in ("Новый адрес:\nЛенина дом 123", "Секретарь: Иванов доб 123",
+                     "Passport: Valid until 2030", "Доступ к вакансии: Оклад от 90000 руб.",
+                     "Доступ к вакансии: Зарплата от 120\u00a0000 руб.",
+                     "Новый договор: Оклад составил 90000 руб.", "Пароль: Оклад составил 90000"):
+            with self.subTest(text=text):
+                self.assertEqual(self.phrases(text), [])
+
+    def test_ocr_spaces(self):
+        self.assertEqual(self.phrases("Пароль: Синий  кот 2024"), ["Синий  кот 2024"])
+        self.assertEqual(self.phrases("Пароль:\u00a0Синий\u00a0кот\u00a02024"), ["Синий\u00a0кот\u00a02024"])
 
     def test_phrase_replaces_first_word(self):
         text = "Пароль: Тихий берег 4821, логин ivanov"
@@ -47,6 +60,45 @@ class PassphraseTest(unittest.TestCase):
         self.assertEqual(values(text, out, "ИМЯ"), [])
         self.assertEqual(values(text, out, "ЛОГИН"), ["ivanov"])
         self.assertEqual(filter_access(text, out), out)
+
+    def test_longer_label_password_kept(self):
+        for text, value in (("Пароль: «Blue sky 1234#Ab»", "Blue sky 1234#Ab"),
+                            ("Пароль: «Тихий берег 4821!»", "Тихий берег 4821!")):
+            with self.subTest(text=text):
+                kept = [span(text, value, "ПАРОЛЬ", source="label")]
+                self.assertEqual(filter_access(text, kept), kept)
+
+    def test_phrase_does_not_cover_other_types(self):
+        text = "Пароль: Тихий берег 4821"
+        other = [span(text, "4821", "ДОМ_КВАРТИРА")]
+        self.assertEqual(filter_access(text, other), other)
+        strong = [span(text, "Тихий", "ИМЯ", source="label")]
+        self.assertEqual(filter_access(text, strong), strong)
+
+    def test_instruction_first_word_dropped(self):
+        text = "Пароль: Смените его 2026"
+        self.assertEqual(filter_access(text, [span(text, "Смените", "ПАРОЛЬ")]), [])
+
+    def test_salary_survives_upgraded(self):
+        """Фильтр один раз в конце: правило зарплаты успевает занять сумму, ложного пароля нет."""
+        from pii.rules import RuleDetector
+        from pii.text_pipeline import TextPipeline
+        from experiments.upgrade import Upgraded
+
+        class Empty:
+            batch_size, threshold = 2, .95
+
+            def detect(self, _):
+                return []
+
+        guard = Empty()
+        guard.detector = Empty()
+        with patch.dict(os.environ, {"PII_NYM": "", "PII_CONTEXT": ""}):
+            base = TextPipeline([RuleDetector(), Empty(), guard], final_access=False)
+        text = "Новый договор: Оклад составил 90000 руб."
+        found, = Upgraded(base, ("pay",)).detect_many([text])
+        self.assertIn("ЗАРПЛАТА", [s.type for s in found])
+        self.assertNotIn("ПАРОЛЬ", [s.type for s in found])
 
 
 class AccessJunkTest(unittest.TestCase):
@@ -64,8 +116,8 @@ class AccessJunkTest(unittest.TestCase):
                 self.assertEqual(filter_access(text, kept), kept)
 
     def test_password_junk_dropped(self):
-        text = "Мы выехали Москва утром; cfg.items[0]; secret_key=; x,abc"
-        for value in ("Москва", "cfg.items[", "secret_key=", ",abc"):
+        for text, value in (("Мы выехали Москва утром", "Москва"), ("cfg.items[0]", "cfg.items["),
+                            ("api_key= x", "api_key="), ("x,abc", ",abc")):
             with self.subTest(value=value):
                 self.assertEqual(filter_access(text, [span(text, value, "ПАРОЛЬ")]), [])
 
@@ -74,6 +126,30 @@ class AccessJunkTest(unittest.TestCase):
         for value in ("Солнышко", "Kq7#mz9!"):
             with self.subTest(value=value):
                 kept = [span(text, value, "ПАРОЛЬ")]
+                self.assertEqual(filter_access(text, kept), kept)
+
+    def test_label_values_kept(self):
+        """Подписанные значения из разбора формы не трогаем, даже похожие на мусор."""
+        for text, value in (('Password: "Qx7="', "Qx7="), ("Пароль: «,Qx7»", ",Qx7"),
+                            ("Sunrise (пароль)", "Sunrise"), ("Canyon — password", "Canyon")):
+            with self.subTest(text=text):
+                kept = [span(text, value, "ПАРОЛЬ", source="label")]
+                self.assertEqual(filter_access(text, kept), kept)
+        for text, value in (("Логин: ivanov(админ)", "ivanov"), ("Логин: ivanov[активен]", "ivanov")):
+            with self.subTest(text=text):
+                kept = [span(text, value, "ЛОГИН", source="label")]
+                self.assertEqual(filter_access(text, kept), kept)
+
+    def test_table_header_far_above(self):
+        text = "Username;Password\nalpha;Winter\nbravo;Canyon\ncharlie;Endless\ndelta;Tulips\necho;Sunset"
+        spans = [span(text, v, "ПАРОЛЬ") for v in ("Winter", "Canyon", "Endless", "Tulips", "Sunset")]
+        self.assertEqual(filter_access(text, spans), spans)
+
+    def test_context_words(self):
+        for text, value, kind in (("Пapоль: Лето", "Лето", "ПАРОЛЬ"), ("Credentials: user / Orchid", "Orchid", "ПАРОЛЬ"),
+                                  ("Логинivanov", "ivanov", "ЛОГИН")):
+            with self.subTest(text=text):
+                kept = [span(text, value, kind)]
                 self.assertEqual(filter_access(text, kept), kept)
 
 

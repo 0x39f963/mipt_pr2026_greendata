@@ -38,8 +38,10 @@ def supplement(text, base, primary, numbers, payment, access):
 class TextPipeline:
     """Дополнительные веса включаются явным путем. Никаких запросов на скачивание."""
 
-    def __init__(self, detectors, *, model_root=None):
+    def __init__(self, detectors, *, model_root=None, final_access=True):
         self.detectors = detectors
+        # Внутри Upgraded логин и пароль проверяются один раз, после всех его правил.
+        self.final_access = final_access
         # Меняем порог у копии оболочки, веса общие. OCR сохраняет исходный порог.
         self.guard = copy(detectors[2].detector)
         self.guard.threshold = .85
@@ -102,5 +104,6 @@ class TextPipeline:
             primary = pipeline._finalize(text, candidates + additions(text, extra))
             found = supplement(text, old, primary, nums, card_votes + bank_votes,
                                login_votes + password_votes)
-            result.append(filter_access(text, filter_roles(text, self._context(text, found))))
+            found = filter_roles(text, self._context(text, found))
+            result.append(filter_access(text, found) if self.final_access else found)
         return result

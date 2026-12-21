@@ -481,6 +481,8 @@ def build(detectors, root):
         raise ResourceLoadError("context.npz", FileNotFoundError("нет файла весов context.npz"))
     base = _load_resource("text_pipeline (nym-pii-multilingual, context.npz)",
                           lambda: TextPipeline(detectors, model_root=root))
+    # Логин и пароль проверяются один раз, в конце Upgraded.detect_many, после правила зарплаты.
+    base.final_access = False
     dictionary = _load_resource("captions.json",
                                 lambda: read_captions(_path("PII_CAPTIONS", root / "captions.json")))
     registry = _load_resource("banks.jsonl",
