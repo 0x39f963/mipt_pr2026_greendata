@@ -34,7 +34,7 @@ RUN --network=none cd /app/models && sha256sum -c --quiet /app/tools/assets.sha2
 # 5. Копирование кода решения и документации лицензий.
 COPY pii/ pii/
 COPY experiments/ experiments/
-COPY predict.py README.md NOTICE LICENSES.md ./
+COPY predict.py README.md LICENSE NOTICE LICENSES.md ./
 
 # 6. Режим поставки задан внутри образа: профиль release, состав правил PII_B34_ALL (без 6 снятых модулей,
 #    с правилами COOKIE, ЗАРПЛАТА и ОТРАСЛЬ группы b34), S1 включен, M1 выключен. Сеть и телеметрия отключены.
