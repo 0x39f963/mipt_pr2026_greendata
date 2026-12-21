@@ -137,9 +137,43 @@ def wrong_number_role(text: str, kind: str, start: int, end: int) -> bool:
     nearby = before + " " + after
     return bool(_PARCEL.search(nearby) and not _CARD.search(nearby))
 
+# Подразделение, должность или товар слева: это не сфера деятельности организации.
+_UNIT = re.compile(
+    r"(?<!\w)(?:отдел\w*|служб\w*|департамент\w*|ваканси\w*:?|управлени\w*|"
+    r"наименование(?: товара)?:?)\s*[«\"]?$", re.I)
+_CODE = re.compile(r"\w{1,6}-\d+")
+# Оплата труда рядом со значением; без неё чужие выплаты и суммы зарплатой не считаются.
+_PAY = re.compile(r"оклад\w*|зарплат\w*|заработн\w*|salary|з/п|зарабатыва\w*|оплат\w* труда|\bтруда\b|ставк\w*", re.I)
+_NOT_PAY = re.compile(
+    r"компенсаци\w*|парковк\w*|обучени\w*|материальн\w* помощ\w*|штраф\w*|проезд\w*|аренд\w* жиль\w*|"
+    r"доставк\w*|прокат\w*", re.I)
+_SUM = re.compile(r"\bсумма\b", re.I)
+_PERIOD = re.compile(r"мес|час|год|ежемес", re.I)
+
+
+def wrong_industry(text: str, start: int, end: int) -> bool:
+    """Отрасль — сфера деятельности организации, а не название отдела, вакансии или код."""
+    return bool(_UNIT.search(text[max(0, start - 40):start]) or _CODE.fullmatch(text[start:end]))
+
+
+def wrong_salary(text: str, start: int, end: int) -> bool:
+    """Зарплата — плата за труд человека. Компенсации, штрафы и суммы услуг снимаются,
+    только если рядом слева нет слов об оплате труда. Число без подписи остаётся."""
+    left = text[max(0, start - 90):start].rsplit("\n", 1)[-1]
+    if _PAY.search(left[-40:]):
+        return False
+    value = text[start:end]
+    if _NOT_PAY.search(left) or _SUM.search(left) and not _PERIOD.search(value):
+        return True
+    return bool(re.fullmatch(r"\d{6}", value))
+
 
 def _allowed(text: str, span: Span) -> bool:
     if wrong_number_role(text, span.type, span.start, span.end):
+        return False
+    if span.type == "ОТРАСЛЬ" and wrong_industry(text, span.start, span.end):
+        return False
+    if span.type == "ЗАРПЛАТА" and wrong_salary(text, span.start, span.end):
         return False
     context = span.source.split(":", 1)[0] == "context"
     if span.type == "VIN":
