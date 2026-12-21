@@ -181,8 +181,13 @@ def _finalize(text, spans):
         scoped = list(scoped)
         for s in forms:
             inner = CONTAINERS.get(s.type) or ()
-            if all(o.end <= s.start or s.end <= o.start
+            # Орган выдачи, найденный правилом без подписи, внутри значения анкеты уступает ему место.
+            # Готовые находки модели и подписанные значения анкета по-прежнему не вытесняет.
+            part = [o for o in scoped if o.type == s.type == "ПАСПОРТ_КЕМ_ВЫДАН" and o.source == "format"
+                    and s.start <= o.start and o.end <= s.end and (o.start, o.end) != (s.start, s.end)]
+            if all(o in part or o.end <= s.start or s.end <= o.start
                    or (o.type in inner and s.start <= o.start and o.end <= s.end) for o in scoped):
+                scoped = [o for o in scoped if o not in part]
                 scoped.append(s)
     return resolve(without_captions(text, scoped))
 
