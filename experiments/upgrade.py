@@ -74,16 +74,35 @@ def resolve_guard_single_pass() -> bool:
 PAGE_ADD_TYPES: tuple[str, ...] = ("ОТРАСЛЬ", "МЕСТО_РОЖДЕНИЯ", "КАРТА_СРОК")
 
 
+# Расширенный список: к строгим трём добавлены типы, которые текстовая цепочка находит на страницах,
+# а детекторы страниц пропускают. Отбор по 870 открытым страницам: значение с проверяемой формой
+# (контрольная сумма или синтаксис) либо ни одной лишней находки, верных потерь нет.
+# БИК, КОРР_СЧЕТ, ЗАРПЛАТА, VIN и КАРТА_PIN не входят: цепочка даёт по ним лишние на бланках и страницах.
+PAGE_ADD_TYPES_WIDE: tuple[str, ...] = PAGE_ADD_TYPES + (
+    "ИНН_ФЛ", "ИНН_ЮЛ", "ОГРН", "EMAIL", "URL", "SWIFT", "IBAN", "MAC", "ТОКЕН",
+    "ИНДЕКС", "ПАСПОРТ_НОМЕР", "РАСЧЕТНЫЙ_СЧЕТ", "ДОЛЖНОСТЬ", "СЧЕТ", "ДАТА_РОЖДЕНИЯ", "ГОРОД",
+)
+
+
 def resolve_page_add() -> bool:
     """Возвращает состояние добавлений текстовой цепочки на страницах (по умолчанию выключен)."""
     return _parse_bool_env("PII_PAGE_ADD")
 
 
+def resolve_page_add_wide() -> bool:
+    """Возвращает состояние расширенного списка типов добавлений (по умолчанию выключен)."""
+    return _parse_bool_env("PII_PAGE_ADD_WIDE")
+
+
 def resolve_page_add_types() -> tuple[str, ...]:
-    """Возвращает список типов для добавлений на страницах (по умолчанию строгие три типа)."""
+    """Возвращает список типов для добавлений на страницах (по умолчанию строгие три типа).
+
+    Явный список PII_PAGE_ADD_TYPES важнее переключателя PII_PAGE_ADD_WIDE.
+    """
+    wide = resolve_page_add_wide()
     raw = os.environ.get("PII_PAGE_ADD_TYPES")
     if raw is None or not raw.strip():
-        return PAGE_ADD_TYPES
+        return PAGE_ADD_TYPES_WIDE if wide else PAGE_ADD_TYPES
     from pii.labels import CLASS_TO_CATEGORY
 
     result: list[str] = []

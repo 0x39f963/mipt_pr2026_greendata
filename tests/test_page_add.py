@@ -62,6 +62,44 @@ class TestPageAddFlag(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     upgrade.resolve_config()
 
+    def test_wide_list_is_off_by_default_and_extends_strict3(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PII_PAGE_ADD_TYPES", None)
+            os.environ.pop("PII_PAGE_ADD_WIDE", None)
+            self.assertFalse(upgrade.resolve_page_add_wide())
+            self.assertEqual(upgrade.resolve_page_add_types(), upgrade.PAGE_ADD_TYPES)
+            for raw in ("0", "false", ""):
+                with patch.dict(os.environ, {"PII_PAGE_ADD_WIDE": raw}):
+                    self.assertEqual(upgrade.resolve_page_add_types(), upgrade.PAGE_ADD_TYPES)
+            with patch.dict(os.environ, {"PII_PAGE_ADD_WIDE": "1"}):
+                wide = upgrade.resolve_page_add_types()
+        self.assertEqual(wide, upgrade.PAGE_ADD_TYPES_WIDE)
+        self.assertEqual(wide[:3], upgrade.PAGE_ADD_TYPES)
+        self.assertEqual(len(wide), len(set(wide)))
+        self.assertEqual(len(wide), 19)
+        self.assertTrue(set(wide) <= set(predict.CLASS_TO_CATEGORY))
+        # Типы, по которым цепочка даёт лишние находки на страницах, в список не входят.
+        self.assertFalse({"БИК", "КОРР_СЧЕТ", "ЗАРПЛАТА", "VIN", "КАРТА_PIN"} & set(wide))
+
+    def test_explicit_list_overrides_wide_and_invalid_wide_raises(self):
+        with patch.dict(os.environ, {"PII_PAGE_ADD_WIDE": "1", "PII_PAGE_ADD_TYPES": "ОТРАСЛЬ,ИНН_ФЛ"}):
+            self.assertEqual(upgrade.resolve_page_add_types(), ("ОТРАСЛЬ", "ИНН_ФЛ"))
+        for extra in ({}, {"PII_PAGE_ADD_TYPES": "ОТРАСЛЬ"}):
+            with patch.dict(os.environ, {"PII_PROFILE": "release", "PII_PAGE_ADD_WIDE": "maybe", **extra}):
+                with self.assertRaises(ValueError):
+                    upgrade.resolve_config()
+
+    def test_merge_adds_wide_types_only_on_free_places(self):
+        base = [Span(0, 5, "ФАМИЛИЯ", 0.9, "rubert")]
+        chain = [
+            Span(3, 9, "ИНН_ФЛ", 0.9, "check"),    # пересекает готовую находку
+            Span(10, 22, "ИНН_ФЛ", 0.8, "check"),  # свободное место
+            Span(24, 33, "БИК", 0.9, "b23"),       # тип не из списка
+        ]
+        merged = predict.merge_page_add(base, chain, 40, allowed_types=upgrade.PAGE_ADD_TYPES_WIDE)
+        self.assertEqual(merged, [base[0], chain[1]])
+        self.assertEqual(predict.merge_page_add(base, chain, 40, allowed_types=upgrade.PAGE_ADD_TYPES), base)
+
 
 class TestCellContext(unittest.TestCase):
     def test_batch_offsets_conflict_and_occupied(self):
