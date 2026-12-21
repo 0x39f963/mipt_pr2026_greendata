@@ -26,6 +26,15 @@ def _expiry_allowed(text: str, span: Span) -> bool:
 
 
 _VIN = re.compile(r"(?<!\w)[A-HJ-NPR-Za-hj-npr-z0-9]{17}(?!\w)")
+_SEPARATORS = re.compile(r"[^\S\r\n]|[№#‐‑–—−-]")
+_LETTERS = r"[а-яА-ЯёЁa-zA-Z]"
+_DOCUMENT = {
+    "ОСАГО": re.compile(rf"{_LETTERS}{{3}}\d{{10}}"),
+    "ПТС": re.compile(rf"(?!00)\d{{2}}{_LETTERS}{{2}}\d{{6}}|\d{{15}}"),
+}
+_LICENCE = re.compile(
+    r"\b(?:в/?у|водительск\w* (?:удостоверени\w*|прав\w*)|права|driver(?:'s|s)? licen[cs]e)"
+    r"\b(?:\s+(?:серия|номер)){0,2}[\s:№#=-]*$", re.I)
 
 
 def hex_vin(value: str) -> bool:
@@ -36,15 +45,32 @@ def hex_vin(value: str) -> bool:
 def _allowed(text: str, span: Span) -> bool:
     if span.type == "КАРТА_СРОК":
         return _expiry_allowed(text, span)
+    context = span.source.split(":", 1)[0] == "context"
     if span.type == "VIN":
         value = text[span.start:span.end]
         if hex_vin(value) or text[max(0, span.start - 2):span.start].lower() == "0x":
             return False
-        if span.source.split(":", 1)[0] == "context":
+        if context:
             match = _VIN.match(text, span.start)
             return bool(match and match.end() == span.end and any(c.isdigit() for c in value))
+    if span.type == "ПТС" and _LICENCE.search(text[max(0, span.start - 64):span.start]):
+        return False
+    if context and span.type in _DOCUMENT:
+        if (span.start and text[span.start - 1].isalnum()) or text[span.end:span.end+1].isalnum():
+            return False
+        value = _SEPARATORS.sub("", text[span.start:span.end])
+        return bool(_DOCUMENT[span.type].fullmatch(value))
     return True
 
 
+def prefer_licence(spans: list[Span], extra=()) -> list[Span]:
+    """Проверяем до выбора по весу, пока видны обе трактовки одной серии."""
+    if not any(s.type == "ПТС" for s in spans):
+        return spans
+    licences = [s for row in (spans, extra) for s in row if s.type in {"ВУ_СЕРИЯ", "ВУ_НОМЕР"}]
+    return [s for s in spans if s.type != "ПТС" or not any(
+        s.start < other.end and other.start < s.end for other in licences)]
+
+
 def filter_roles(text: str, spans: list[Span]) -> list[Span]:
-    return [s for s in spans if _allowed(text, s)]
+    return prefer_licence([s for s in spans if _allowed(text, s)])

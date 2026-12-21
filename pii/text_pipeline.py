@@ -9,7 +9,7 @@ from experiments.foreign_pass import take
 from . import pipeline
 from .contracts import ResourceLoadError, Span
 from .ner.nym import ACCESS, PAYMENT, Nym
-from .role_filters import filter_roles
+from .role_filters import filter_roles, prefer_licence
 
 
 def additions(text, spans):
@@ -81,7 +81,8 @@ class TextPipeline:
         # Даты договоров и суммы платежей слишком часто попадали в эти два типа.
         more = [Span(a, b, k, p, "context") for a, b, k, p in ctx.scored(self.context, text)
                 if p >= ctx.THRESHOLD and k not in ctx.EXCLUDED]
-        return take(filter_roles(text, more), found)
+        more = filter_roles(text, more)
+        return take(more, prefer_licence(found, more))
 
     def detect_many(self, texts):
         raw = pipeline._collect(texts, self.detectors)

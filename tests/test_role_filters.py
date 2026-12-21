@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 
 from experiments.upgrade import Upgraded
 from pii.contracts import Span
+from pii.pipeline import resolve
 from pii.role_filters import filter_roles
 from pii.rules import RuleDetector
 from pii.text_pipeline import TextPipeline
@@ -69,3 +70,25 @@ class RoleTest(unittest.TestCase):
             scored = [(span.start, span.end, span.type, span.confidence)]
             with patch("experiments.r18_context.scored", return_value=scored):
                 self.assertEqual(TextPipeline._context(Mock(), text, []), [span] if keep else [])
+
+    def test_context_documents(self):
+        for kind, value, keep in [
+            ("ОСАГО", "АБВ № 321-456-7890", True), ("ОСАГО", "XYZ1234567890", True),
+            ("ОСАГО", "АБВ 123456789", False), ("ОСАГО", "1234567890", False),
+            ("ПТС", "21 МК № 345678", True), ("ПТС", "164301234567890", True),
+            ("ПТС", "2112345678", False), ("ПТС", "345678", False),
+        ]:
+            self.check(kind, kind + ": " + value, value, keep)
+        self.check("ПТС", "ВУ: 21 МК 345678", "21 МК 345678", False, "check")
+
+    def test_licence_wins_overlap(self):
+        text = "21 МК 345678 22 МК 123456"
+        first = field(text, "21 МК 345678", "ПТС", "label")
+        second = field(text, "22 МК 123456", "ПТС", "label")
+        for part in [field(text, "21 МК", "ВУ_СЕРИЯ"), field(text, "345678", "ВУ_НОМЕР")]:
+            spans = [first, part, second]
+            self.assertEqual(resolve(spans), [part, second])
+            self.assertEqual(filter_roles(text, spans), [part, second])
+            scored = [(part.start, part.end, part.type, part.confidence)]
+            with patch("experiments.r18_context.scored", return_value=scored):
+                self.assertEqual(TextPipeline._context(Mock(), text, [first, second]), [part, second])

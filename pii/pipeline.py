@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from typing import Iterable, Sequence
 
 from pii.contracts import Box, Detector, Page, ResourceLoadError, Span
+from pii.role_filters import prefer_licence
 from pii.rules.cells import candidates
 from pii.rules.scope import contextualize, extend_address, without_captions
 
@@ -50,6 +51,7 @@ def resolve(spans: Iterable[Span]) -> list[Span]:
     Две уверенные соседние находки важнее одной слабой, которая накрывает обе.
     """
     unique = sorted(set(spans), key=lambda s: (s.end, s.start, s.type, s.source, s.confidence))
+    unique = prefer_licence(unique)
     outer = [s for s in unique if s.type in CONTAINERS]
     while True:
         visible = [s for s in unique if not any(_inside(s, o) for o in outer)]
