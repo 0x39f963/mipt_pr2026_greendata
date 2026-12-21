@@ -186,7 +186,7 @@ def _finalize(text, spans):
             part = [o for o in scoped if o.type == s.type == "ПАСПОРТ_КЕМ_ВЫДАН" and o.source == "format"
                     and (s.start <= o.start and o.end <= s.end and (o.start, o.end) != (s.start, s.end)
                          # Правило с того же начала ушло за конец поля на следующую строку.
-                         or s.start == o.start and s.end < o.end and text[s.end:o.end].startswith(("\r", "\n")))]
+                         or s.start == o.start and s.end < o.end and text[s.end:o.end].lstrip(" \t").startswith(("\r", "\n")))]
             if all(o in part or o.end <= s.start or s.end <= o.start
                    or (o.type in inner and s.start <= o.start and o.end <= s.end) for o in scoped):
                 scoped = [o for o in scoped if o not in part]
