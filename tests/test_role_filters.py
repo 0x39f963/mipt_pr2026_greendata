@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from experiments.upgrade import Upgraded
 from pii.contracts import Span
 from pii.pipeline import resolve
-from pii.role_filters import filter_roles
+from pii.role_filters import filter_expiry, filter_roles
 from pii.rules import RuleDetector
 from pii.text_pipeline import TextPipeline
 
@@ -20,35 +20,70 @@ class RoleTest(unittest.TestCase):
         span = field(text, value, kind, source)
         self.assertEqual(filter_roles(text, [span]), [span] if keep else [])
 
-    def test_expiry_dates(self):
-        for text, value in [
-            ("Карта 05.29", "05.29"), ("Карта 05-2029", "05-2029"),
-            ("Срок 13/29", "13/29"), ("Срок 5/29", "5/29"),
-            ("Срок 14/05/2029", "14/05/2029"), ("Срок 14/05/2029", "05/2029"),
-            ("Срок 05/09/29", "05/09"), ("Срок 05.09.29", "05.09"),
-            ("Выписка. Дата операции: 05/29", "05/29"),
-            ("Выписка. Списание 05/2029", "05/2029"),
-        ]:
-            self.check("КАРТА_СРОК", text, value, False)
+    def expiry(self, text, value, keep, pan=None):
+        spans = [field(text, pan, "КАРТА_PAN", "check")] if pan else []
+        span = field(text, value, "КАРТА_СРОК")
+        self.assertEqual(span in filter_expiry(text, spans + [span]), keep, text)
 
-    def test_expiry_cues(self):
-        for cue in ("Срок карты", "Действительна", "EXP", "Valid thru", "до"):
-            self.check("КАРТА_СРОК", cue + " 05-29", "05-29", True)
-            self.check("КАРТА_СРОК", cue + " 05.2029", "05.2029", True)
-        for value in ("05/29", "05/2029"):
-            self.check("КАРТА_СРОК", "Карта " + value, value, True)
+    def test_expiry_partial_dates(self):
+        for text, value in [
+            ("Срок 14/05/2029", "05/2029"), ("Срок 05/09/29", "05/09"), ("Срок 05.09.29", "05.09"),
+            ("Срок 05 / 09 / 29", "05 / 09"), ("Срок 14 / 05/2029", "05/2029"),
+            ("Карта, 05 мая", "05 мая"), ("Карта, 14 дек.", "14 дек."), ("Карта 05", "05"),
+        ]:
+            self.expiry(text, value, False)
+
+    def test_expiry_captions(self):
+        for text, value in [
+            ("exp_date=05-29", "05-29"), ("card_expiry: 05-29", "05-29"), ("valid_thru=05/29", "05/29"),
+            ("Срок действия | 05.29", "05.29"), ("Срок действия\n05.29", "05.29"), ("Карта 05.29", "05.29"),
+            ("Срок действия карты: 05/29\nДата операции: 21.12.2026", "05/29"),
+            ("Срок карты 05/29, дата операции 21.12.2026", "05/29"),
+            ("Срок действия карты 05/29. 2 карты", "05/29"), ("VALID THRU 03/21 - 03/26", "03/21"),
+            ("Договор на карту, срок действия карты 05/29", "05/29"),
+        ]:
+            self.expiry(text, value, True)
+
+    def test_expiry_next_to_card_number(self):
+        pan = "4000001234567899"
+        for text in (f"{pan} / 05/29 / 123", f"{pan}/05/29/123", f"{pan} - 05/29", f"{pan}|05/29|123",
+                     f"Оплата, transaction card {pan} 05/29"):
+            self.expiry(text, "05/29", True, pan)
+        text = f"{pan} 05/29 списание 06/26"
+        self.expiry(text, "05/29", True, pan)
+        first, second = field(text, "05/29", "КАРТА_СРОК"), field(text, "06/26", "КАРТА_СРОК")
+        card = field(text, pan, "КАРТА_PAN")
+        for order in ([card, first, second], [second, first, card]):
+            self.assertNotIn(second, filter_expiry(text, order))
+            self.assertIn(first, filter_expiry(text, order))
+        self.assertEqual(filter_expiry(text, filter_expiry(text, [card, first, second])), [card, first])
+
+    def test_expiry_other_roles(self):
+        for text, value in [
+            ("Гарантия до 05/29", "05/29"), ("Расчётный период 05/29", "05/29"), ("Сертификат: 05.2029", "05.2029"),
+            ("Card purchase · **** 1234 05-23", "05-23"), ("Списание, card 05/29", "05/29"),
+        ]:
+            self.expiry(text, value, False)
+        for text in ("Включительно 05/29", "Процент 05/29"):
+            self.expiry(text, "05/29", True)
 
     def test_expiry_after_merge(self):
-        text = "Карта 02.29, дата операции 04/29, карта 06-29, срок 07.29"
+        text = "Срок карты 02.29. Card purchase **** 1234 04/29"
         kind = "КАРТА_СРОК"
         base = Mock()
         base.detect_many.return_value = [[field(text, "02.29", kind, "format")]]
         fast = field(text, "04/29", kind, "fastino")
-        extra = [field(text, v, kind, "context:extended") for v in ("06-29", "07.29")]
-        engine = Upgraded(base, ("fastino", "context_extra"), fastino=(Mock(), lambda *_: True))
-        with patch("experiments.foreign_pass.detect", return_value=([[fast]], 1)), \
-                patch("experiments.upgrade.extra_context", return_value=extra):
-            self.assertEqual(engine.detect_many([text]), [[extra[1]]])
+        engine = Upgraded(base, ("fastino",), fastino=(Mock(), lambda *_: True))
+        with patch("experiments.foreign_pass.detect", return_value=([[fast]], 1)):
+            self.assertEqual(engine.detect_many([text]), [base.detect_many.return_value[0]])
+
+    def test_registration_is_not_vehicle_passport(self):
+        value = "77 УН 123456"
+        for caption in ("СТС ", "Свидетельство о регистрации: ", "sts_number="):
+            for source in ("context", "check"):
+                self.check("ПТС", caption + value, value, False, source)
+        for caption in ("ПТС ", "СТС и ПТС: ", "СТС получено, паспорт ТС "):
+            self.check("ПТС", caption + value, value, True, "check")
 
     def test_vin_hex(self):
         for value in ("0xABCDEF123456789", "0XABG123456789012", "A1B2C3DEF12345678"):
