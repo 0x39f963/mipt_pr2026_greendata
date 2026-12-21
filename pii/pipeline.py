@@ -150,7 +150,16 @@ def detect_many(texts: Sequence[str], detectors: Sequence[Detector]) -> list[lis
 def detect_page(page: Page, detectors: Sequence[Detector]) -> list[Span]:
     raw, = _collect([page.text], detectors)
     selected = _finalize(page.text, raw)
-    return extend_address(page, raw, selected)
+    return page_fixes(page, extend_address(page, raw, selected))
+
+
+def page_fixes(page: Page, selected: list[Span]) -> list[Span]:
+    """Правки готового ответа, которые действуют только на страницах и только под переключателем."""
+    from pii.pages import retype  # страничный пакет тянет чтение PDF, текстовому пути он не нужен
+
+    if retype.enabled():
+        selected = retype.registry_numbers(page.text, selected)
+    return selected
 
 
 def _finalize(text, spans):
