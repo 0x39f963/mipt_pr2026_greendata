@@ -338,7 +338,45 @@ def merge_page_add(base_spans, chain_spans, text_len: int, allowed_types=None):
     return list(base_spans) + extra
 
 
-def _images(files, reader, detectors, failures, warnings, strict, page_search=None, page_add_types=None):
+CELL_TYPES = {"ПАСПОРТ_СЕРИЯ", "ПАСПОРТ_НОМЕР", "ПАСПОРТ_КЕМ_ВЫДАН",
+              "ДАТА_РОЖДЕНИЯ", "ОРГАНИЗАЦИЯ"}
+
+
+def cell_additions(text, search):
+    """Возвращаем на страницу только фрагменты значения, без подписей и соседних ячеек."""
+    from pii.contracts import Span
+    from pii.rules.cells import classify, heading
+
+    batch = []
+    for row, column, kind, parts in getattr(text, "cell_contexts", None) or ():
+        title = ", ".join(s.rstrip(": ") for s in (row, column) if s)
+        if not title or (kind and kind not in CELL_TYPES):
+            continue
+        prefix = title + ": "
+        value = " ".join(text[a:b] for a, b in parts)
+        batch.append((prefix + value, len(prefix), kind, heading(row), parts))
+    for i in range(0, len(batch), BATCH):
+        chunk = batch[i:i+BATCH]
+        results = search.detect_many([item[0] for item in chunk])
+        for (query, offset, kind, row_kind, parts), spans in zip(chunk, results):
+            for span in spans:
+                if span.type not in CELL_TYPES or span.start < offset or span.end > len(query):
+                    continue
+                if (kind and kind != span.type) or (row_kind and row_kind != span.type):
+                    continue
+                checked = classify(span.type, query[span.start:span.end])
+                if (checked is not None and checked != span.type) or not (kind or checked):
+                    continue
+                pos = offset
+                for a, b in parts:
+                    left, right = max(a, a+span.start-pos), min(b, a+span.end-pos)
+                    if left < right:
+                        yield Span(left, right, span.type, span.confidence, "cell_context")
+                    pos += b-a+1
+
+
+def _images(files, reader, detectors, failures, warnings, strict, page_search=None, page_add_types=None,
+            cell_search=None):
     if not files or reader is None:
         return
     lost = 0
@@ -377,6 +415,14 @@ def _images(files, reader, detectors, failures, warnings, strict, page_search=No
                                     warnings["нехватка видеопамяти в добавлениях на странице"] += 1
                                 else:
                                     warnings["добавления на странице не выполнены"] += 1
+                        if cell_search is not None:
+                            try:
+                                extra = list(cell_additions(page.text, cell_search))
+                                spans = merge_page_add(spans, extra, len(page.text), CELL_TYPES)
+                            except ResourceLoadError:
+                                raise
+                            except Exception:
+                                warnings["добавления в ячейках не выполнены"] += 1
                         placed = [pipeline.project(s, page) for s in spans]
                     lost += sum(not group for group in placed)
                     ents = [{"bbox": box_coordinates(b), **entity(b.type, b.confidence)}
@@ -461,9 +507,10 @@ def run(src: Path, dst: Path) -> int:
     has_texts = (src / "text_input.jsonl").exists()
     files = image_files(src, warnings)
     page_add = upgrade.resolve_page_add()
+    cell_context = os.getenv("PII_CELL_CONTEXT") == "1"
     page_add_types = upgrade.resolve_page_add_types()
     search = None
-    if has_texts or (files and page_add):
+    if has_texts or (files and (page_add or cell_context)):
         try:
             search = upgrade.build(detectors, MODELS)
         except Exception as exc:
@@ -497,6 +544,7 @@ def run(src: Path, dst: Path) -> int:
                  files, reader, detectors, failures, warnings, strict,
                  page_search=search if page_add else None,
                  page_add_types=page_add_types,
+                 cell_search=search if cell_context else None,
              ),
              "обработка изображений"),
         )

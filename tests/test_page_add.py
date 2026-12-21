@@ -8,7 +8,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import predict
 from experiments import upgrade
@@ -61,6 +61,28 @@ class TestPageAddFlag(unittest.TestCase):
             with patch.dict(os.environ, {"PII_PROFILE": "release", "PII_PAGE_ADD_TYPES": bad}):
                 with self.assertRaises(ValueError):
                     upgrade.resolve_config()
+
+
+class TestCellContext(unittest.TestCase):
+    def test_batch_offsets_conflict_and_occupied(self):
+        text = PageText("1234 5678 9012")
+        series = "ПАСПОРТ_СЕРИЯ"
+        text.cell_contexts = [
+            ("Паспорт", "Серия", None, [(0, 4)]),
+            ("Паспорт", "Номер", "ПАСПОРТ_НОМЕР", [(5, 9)]),
+            ("Паспорт", "Серия", series, [(10, 14)]),
+        ]
+        queries = ["Паспорт, Серия: 1234", "Паспорт, Номер: 5678", "Паспорт, Серия: 9012"]
+        search = Mock()
+        search.detect_many.return_value = [
+            [Span(0, 7, series, .9), Span(len(q)-4, len(q), series, .8)] for q in queries
+        ]
+        extra = list(predict.cell_additions(text, search))
+        search.detect_many.assert_called_once_with(queries)
+        self.assertEqual([(s.start, s.end) for s in extra], [(0, 4), (10, 14)])
+        base = Span(10, 14, series, .5)
+        self.assertEqual(predict.merge_page_add([base], extra, len(text), predict.CELL_TYPES),
+                         [base, extra[0]])
 
 
 class TestMergePageAdd(unittest.TestCase):

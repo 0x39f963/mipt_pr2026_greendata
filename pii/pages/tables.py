@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
+import os
 import re
 from statistics import median
 
@@ -116,7 +117,7 @@ def continued_fields(page, matrix, h):
                 yield kind, [(start, first.end), tail.bounds]
 
 
-def side(rows, h):
+def side(rows, h, contexts=None):
     """Матрица с подписями слева. Отсутствие значения не меняет номер строки."""
     # Повторяющиеся подписи вдоль левой кромки важнее реквизитов
     # наверху. Ряд из нескольких подписей сам может быть шапкой.
@@ -133,7 +134,9 @@ def side(rows, h):
     if sum(len(rows[i]) > 1 and abs(rows[i][0].x-anchor.x) < 4*h for i in keys) < 2:
         return
     # Названия записей и заголовок колонки подписей.
+    titles = []
     if first and COLUMN.fullmatch(rows[first-1][0].value) and aligned(rows[first-1][0], anchor, h):
+        titles = rows[first-1][1:]
         yield None, [a.bounds for a in rows[first-1]]
     while first and approximate(rows[first-1][0].value):
         first -= 1
@@ -159,7 +162,11 @@ def side(rows, h):
                 if aligned(a, col[0], h) and a.y-col[-1].y < 1.65*h:
                     col.append(a)
         for col in cells:
-            yield kind, [a.bounds for a in col]
+            parts = [a.bounds for a in col]
+            if contexts is not None:
+                title = next((t.value for t in titles if aligned(t, col[0], h)), "")
+                contexts.append((label.value, title, None, parts))
+            yield kind, parts
 
 
 def group(items, key, tolerance):
@@ -191,6 +198,7 @@ class Table:
 
     def __init__(self, page, items):
         self.text = page.text
+        self.contexts = [] if os.getenv("PII_CELL_CONTEXT") == "1" else None
         self.width = page.width
         self.bounds = []
         self.by_line = defaultdict(list)
@@ -423,6 +431,9 @@ class Table:
         if kinds:
             yield None, [self.bounds[i] for i in self.ids if self.y[i] < start]
         for (col, row), parts in entries.items():
+            if self.contexts is not None:
+                label = value(entries.get((0, row), [])) if col else ""
+                self.contexts.append((label, headers[col], kinds[col] if kinds else None, parts))
             if kinds and kinds[col]:
                 yield kinds[col], parts
             elif len(parts) == 2 and len(bins[col, row]) == 2:
@@ -459,11 +470,13 @@ def bind(page):
     matrix = [sorted(row, key=lambda a: a.x) for row in group(items, lambda a: a.y, .65*h)]
     cells = []
     if len(items) >= 4:
-        cells = list(side(matrix, h)) or list(table.cells(matrix))
+        cells = list(side(matrix, h, table.contexts)) or list(table.cells(matrix))
     if not cells:
         cells = list(continued_fields(page, matrix, h))
     numbers = list(suggestions(page, cells)) if len(items) >= 4 else []
-    if cells or numbers:
+    if cells or numbers or table.contexts:
         page.text = PageText(page.text)
+        if table.contexts:
+            page.text.cell_contexts = table.contexts
         page.text.cells = cells
         page.text.number_candidates = numbers
