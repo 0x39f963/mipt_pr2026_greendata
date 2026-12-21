@@ -4,11 +4,16 @@ import re
 
 from .core import API_KEY, KEY_SEP, Matches, label, pattern
 
+# Для произвольного префикса нужен знак присваивания и значение на той же строке.
+ENV_PREFIX = r"[a-z][a-z0-9_]{0,62}_"
+ENV_ASSIGN = r"(?=[ \t]{0,6}=[ \t]{0,6}[^\s=;$])"
+
 # Порядок ключей задает номера групп в KEY. Следующая группа хранит открывающую кавычку.
 KEYS = {
     "ЛОГИН": (r"логин(?:ом|а|у)?|login|user[_-]?name|(?:db_|remote_|auth_|os_)?user|имя пользователя|"
+              rf"{ENV_PREFIX}(?:user|login){ENV_ASSIGN}|"
               r"уч[её]тн(?:ая запись|ой записью|ой записи|ую запись)|аккаунт(?:а|ом)?|уч[её]тк(?:а|и|ой)"),
-    "ПАРОЛЬ": r"пароль|(?:db_|user_)?password|passwd|pwd",
+    "ПАРОЛЬ": rf"пароль|(?:db_|user_)?password|passwd|pwd|{ENV_PREFIX}pass(?:word)?{ENV_ASSIGN}",
     "ТОКЕН": r"bearer|токен|token|(?:access|refresh|session)[ _-]?token|api[ _-]?key|api[ _-]?ключ|ключ доступа(?: к \w+)?",
 }
 KEY = re.compile(r"""(?<!\w)(?:""" + "|".join(f"({v})" for v in KEYS.values()) +

@@ -120,3 +120,14 @@ class RoleTest(unittest.TestCase):
             self.check("ОСАГО", text, value, False, "format")
             self.assertNotIn("ОСАГО", [s.type for s in RuleDetector().detect(text)])
         self.check("ОСАГО", "Операция по полису ОСАГО " + value, value, True)
+
+    def test_env_assignments(self):
+        text = 'export TEST_DB_PASSWORD="sample word"\nDSN_TEST_USER=demo_9;APP_PASS=Test_57;APP_LOGIN = local.dev'
+        expected = [("ПАРОЛЬ", "sample word"), ("ЛОГИН", "demo_9"),
+                    ("ПАРОЛЬ", "Test_57"), ("ЛОГИН", "local.dev")]
+        self.assertEqual([(s.type, s.start, s.end) for s in RuleDetector().detect(text)],
+                         [(k, text.index(v), text.index(v) + len(v)) for k, v in expected])
+
+    def test_env_missing_value_or_assignment(self):
+        text = "APP_PASS=\nFOO=other\nAPP_USER user_7\nAPP_LOGIN_ENABLED=true\nAPP_PASSWORD=${SECRET}\nAPP_USER=null"
+        self.assertFalse({"ЛОГИН", "ПАРОЛЬ"} & {s.type for s in RuleDetector().detect(text)})
