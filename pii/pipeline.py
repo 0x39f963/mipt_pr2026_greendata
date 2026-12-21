@@ -164,6 +164,15 @@ def _finalize(text, spans):
         for s in scoped:
             occupied[s.start:s.end] = b"\1" * (s.end-s.start)
         scoped.extend(s for s in numbers if not any(occupied[s.start:s.end]))
+    if forms := getattr(text, "form_candidates", None):
+        # Поля анкеты занимают только свободные места. Внутри значения допустимы
+        # находки, которые resolve и так скрывает под внешним типом.
+        scoped = list(scoped)
+        for s in forms:
+            inner = CONTAINERS.get(s.type) or ()
+            if all(o.end <= s.start or s.end <= o.start
+                   or (o.type in inner and s.start <= o.start and o.end <= s.end) for o in scoped):
+                scoped.append(s)
     return resolve(without_captions(text, scoped))
 
 
