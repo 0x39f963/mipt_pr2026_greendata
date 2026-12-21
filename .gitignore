@@ -33,6 +33,7 @@
 !/Dockerfile.dev.dockerignore
 !/.dockerignore
 !/NOTICE
+!/LICENSE
 !/LICENSES.md
 !/assets/
 !/assets/README.md
