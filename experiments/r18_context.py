@@ -120,11 +120,17 @@ def select(candidates, restricted: bool):
             if score >= THRESHOLD and (not restricted or k not in EXCLUDED)]
 
 
+def decision(model, inputs):
+    """Те же баллы, что у decision_function, без копии всей матрицы весов на каждый текст."""
+    columns = getattr(model, "coef_columns", None)
+    return model.decision_function(inputs) if columns is None else inputs @ columns + model.intercept_
+
+
 def scored(model, text: str, masked: bool = False):
     tokens = list(vectors(text, masked))
     if not tokens:
         return []
-    raw = model.decision_function(matrix(features for _, features in tokens))
+    raw = decision(model, matrix(features for _, features in tokens))
     # Для двух классов sklearn возвращает один балл второго класса.
     # Восстанавливаем порядок классов, чтобы выбор и порог работали так же.
     if raw.ndim == 1:
@@ -170,4 +176,7 @@ def load_weights(path):
     model = SGDClassifier(loss="log_loss")
     model.classes_, model.coef_, model.intercept_ = labels, w, bias
     model.n_features_in_ = w.shape[1]
+    if rows > 1:
+        # scipy при умножении на w.T копирует все веса. Разворачиваем их один раз при загрузке.
+        model.coef_columns = np.ascontiguousarray(w.T)
     return model
