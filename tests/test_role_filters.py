@@ -92,3 +92,31 @@ class RoleTest(unittest.TestCase):
             scored = [(part.start, part.end, part.type, part.confidence)]
             with patch("experiments.r18_context.scored", return_value=scored):
                 self.assertEqual(TextPipeline._context(Mock(), text, [first, second]), [part, second])
+
+    def test_permissions(self):
+        for caption, value in [("chmod", "755"), ("права:", "0755"), ("permissions=", "0644")]:
+            text = caption + " " + value
+            self.check("ВУ_СЕРИЯ", text, value, False)
+            self.assertNotIn("ВУ_СЕРИЯ", [s.type for s in RuleDetector().detect(text)])
+        for text in ("Водительские права 0755", "Права 0755 678901", "Серия ВУ 0755"):
+            self.check("ВУ_СЕРИЯ", text, "0755", True)
+        self.check("ВУ_СЕРИЯ", "Права 0987", "0987", True)
+
+    def test_parcel_pin(self):
+        for text in ("Код получения: 2754", "Посылка, PIN 2754", "Пин 2754 для постамата"):
+            self.check("КАРТА_PIN", text, "2754", False)
+        for text in ("Посылка, PIN карты 2754", "Постамат. PIN 2754", "ПИН-код 2754"):
+            self.check("КАРТА_PIN", text, "2754", True)
+
+    def test_request_number(self):
+        for label in ("Номер обращения", "Заявка №", "Тикет #", "ticket_id="):
+            self.check("ПАСПОРТ_НОМЕР", label + " 345678", "345678", False)
+        self.check("ПАСПОРТ_НОМЕР", "В заявке номер паспорта 345678", "345678", True)
+
+    def test_operation_reference(self):
+        value = "ХХХ1234567890"
+        for label in ("Референс", "Операция", "Код операции"):
+            text = label + ": " + value
+            self.check("ОСАГО", text, value, False, "format")
+            self.assertNotIn("ОСАГО", [s.type for s in RuleDetector().detect(text)])
+        self.check("ОСАГО", "Операция по полису ОСАГО " + value, value, True)

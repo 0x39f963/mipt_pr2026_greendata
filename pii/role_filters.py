@@ -42,7 +42,45 @@ def hex_vin(value: str) -> bool:
     return compact.lower().startswith("0x") or bool(re.fullmatch(r"[0-9a-fA-F]+", compact))
 
 
+_MARK = r"""[ \t:№#="'«–—-]*$"""
+_MODE = re.compile(r"\b(?:chmod(?: +-R)?|permissions?|права(?: доступа| на файл)?)\b" + _MARK, re.I)
+_PARCEL = re.compile(r"\b(?:код (?:для )?получения|посылк\w*|постамат\w*)\b", re.I)
+_CARD = re.compile(r"\b(?:карт[аыеу]|картой|card|visa|mastercard)\b", re.I)
+_REF = r"(?:[ _-]+(?:id|ref|номер|код|no\.?))?" + _MARK
+_REQUEST = re.compile(r"\b(?:обращени[еяю]|заявк[аиуе]|тикет[ау]?|ticket)" + _REF, re.I)
+_TRANSACTION = re.compile(r"\b(?:референс[ау]?|операци[яиюй]|transaction|reference)" + _REF, re.I)
+
+
+def wrong_number_role(text: str, kind: str, start: int, end: int) -> bool:
+    """Отрицательная подпись относится только к ближайшему полю."""
+    if kind not in {"ВУ_СЕРИЯ", "КАРТА_PIN", "ПАСПОРТ_НОМЕР", "ОСАГО"}:
+        return False
+    left = text[max(0, start - 56):start]
+    if kind == "ПАСПОРТ_НОМЕР":
+        return bool(_REQUEST.search(left))
+    if kind == "ОСАГО":
+        return bool(_TRANSACTION.search(left))
+    right = text[end:end+40]
+    if kind == "ВУ_СЕРИЯ":
+        mode = _MODE.search(left)
+        if not mode or not re.fullmatch(r"[0-7]{3,4}", text[start:end]):
+            return False
+        # После «права» может идти полная пара серии и номера удостоверения.
+        if mode[0].lower().startswith("права"):
+            if re.search(r"\b(?:водительск\w*|в/?у)\s+$", left[:mode.start()], re.I):
+                return False
+            if re.match(r"[ ,:№-]+(?:номер\s*)?\d{6}\b", right, re.I):
+                return False
+        return True
+    before = re.split(r"[;|.!?\n]|\d,", left)[-1]
+    after = re.split(r"[,;|.!?\n]|\s+и\s+", right, 1)[0]
+    nearby = before + " " + after
+    return bool(_PARCEL.search(nearby) and not _CARD.search(nearby))
+
+
 def _allowed(text: str, span: Span) -> bool:
+    if wrong_number_role(text, span.type, span.start, span.end):
+        return False
     if span.type == "КАРТА_СРОК":
         return _expiry_allowed(text, span)
     context = span.source.split(":", 1)[0] == "context"

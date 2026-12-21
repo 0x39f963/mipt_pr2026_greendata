@@ -3,6 +3,7 @@
 import re
 
 from pii.contracts import Span
+from pii.role_filters import wrong_number_role
 
 
 def pattern(body: str) -> re.Pattern:
@@ -76,6 +77,8 @@ class Matches:
         a, b = bounds
         left = self.left(a)
         if a >= b or (SERVICE.search(left) and not (kind == "ТЕЛЕФОН" and SMS_KEY.search(left))):
+            return
+        if wrong_number_role(self.text, kind, a, b):
             return
         if kind in {"ПАРОЛЬ", "КАРТА_PIN", "КАРТА_CVV"} and SMS.match(self.text, b):
             return
