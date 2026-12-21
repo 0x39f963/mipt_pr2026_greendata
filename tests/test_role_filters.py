@@ -198,6 +198,53 @@ class RoleTest(unittest.TestCase):
         ]:
             self.check("ЗАРПЛАТА", text, value, True)
 
+    def test_industry_review_cases(self):
+        for text, value in [
+            ("Отрасль | Отдел\nЛогистика | Сбыт", "Логистика"),
+            ("Отдельно логистика указана как отрасль", "логистика"),
+            ("Отрасль. Наименование: Связь", "Связь"),
+            ("Industry: Web-3", "Web-3"),
+            ("Отрасль: AB-12", "AB-12"),
+        ]:
+            self.check("ОТРАСЛЬ", text, value, True)
+            self.check("ОТРАСЛЬ", text, value, True, source="label")
+        for text, value in [("Отдел: логистики", "логистики"), ("Отдeл продаж", "продаж"), ("Sector: AB-12", "AB-12")]:
+            self.check("ОТРАСЛЬ", text, value, False)
+
+    def test_salary_review_cases(self):
+        for text, value in [
+            ("На этой работе получаю на руки 150000 каждый месяц", "150000"),
+            ("Зарплата, руб.\n150000", "150000"),
+            ("Оклaд 150000", "150000"),
+            ("Annual pay: 120000 USD", "120000 USD"),
+            ("Обучение завершено. Теперь получаю 95 000 руб. в месяц", "95 000 руб. в месяц"),
+            ("Компенсация проезда | Wages: $4500/month", "$4500/month"),
+            ("Сумма 95 000 руб. — оклад", "95 000 руб."),
+            ("Штраф отменили; на руки 70 000 руб.", "70 000 руб."),
+            ("Зарплата на время обучения 50 000 руб. в мес.", "50 000 руб. в мес."),
+            ("Петров 150000", "150000"),
+        ]:
+            for source in ("context", "label", "check:salary-k"):
+                self.check("ЗАРПЛАТА", text, value, True, source=source)
+        for text, value in [
+            ("Оплата доставки 500 руб.", "500 руб."),
+            ("Оклад 80 000, компенсация проезда 3000 руб.", "3000 руб."),
+            ("Получаю компенсацию парковки 2 000 руб.", "2 000 руб."),
+            ("Компенсaция проезда 3 500 руб.", "3 500 руб."),
+        ]:
+            self.check("ЗАРПЛАТА", text, value, False)
+
+    def test_salary_real_sources_kept(self):
+        from experiments import salary_rule_k
+        text = "Компенсация проезда | Wages: $4500/month"
+        found = [s for s in RuleDetector().detect(text) if s.type == "ЗАРПЛАТА"]
+        self.assertTrue(found)
+        self.assertEqual(filter_roles(text, found), found)
+        text = "Обучение завершено. Теперь получаю 95 000 руб. в месяц"
+        found = salary_rule_k.propose(text)
+        self.assertTrue(found)
+        self.assertEqual(filter_roles(text, found), found)
+
     def test_operation_reference(self):
         value = "ХХХ1234567890"
         for label in ("Референс", "Операция", "Код операции"):

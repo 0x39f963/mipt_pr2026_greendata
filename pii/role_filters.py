@@ -137,35 +137,78 @@ def wrong_number_role(text: str, kind: str, start: int, end: int) -> bool:
     nearby = before + " " + after
     return bool(_PARCEL.search(nearby) and not _CARD.search(nearby))
 
-# Подразделение, должность или товар слева: это не сфера деятельности организации.
+_W = r"(?<![^\W\d_])"
+_E = r"(?![^\W\d_])"
+# Подразделение, должность или товар прямо перед значением: это не сфера деятельности организации.
+# Окно не переходит строку: в таблице подпись прошлой строки не относится к первой ячейке следующей.
 _UNIT = re.compile(
-    r"(?<!\w)(?:отдел\w*|служб\w*|департамент\w*|ваканси\w*:?|управлени\w*|"
-    r"наименование(?: товара)?:?)\s*[«\"]?$", re.I)
-_CODE = re.compile(r"\w{1,6}-\d+")
-# Оплата труда рядом со значением; без неё чужие выплаты и суммы зарплатой не считаются.
-_PAY = re.compile(r"оклад\w*|зарплат\w*|заработн\w*|salary|з/п|зарабатыва\w*|оплат\w* труда|\bтруда\b|ставк\w*", re.I)
+    rf"{_W}(?:отдел(?:а|у|ом|е|ы|ов|ам|ами|ах)?|служб(?:а|ы|е|у|ой|ам|ами|ах)?|"
+    rf"департамент(?:а|у|ом|е|ы|ов|ам|ами|ах)?|ваканси(?:я|и|ю|ей|й)|управлени(?:е|я|ю|ем|и)|"
+    rf"наименование товара){_E}[ \t]*:?[ \t]*[«\"]?\Z", re.I)
+_CODE = re.compile(r"[^\W\d_]{1,6}-\d+")
+# «sector:» с кодом на наборах — код сектора, не отрасль; исключение только для явной подписи отрасли.
+_INDUSTRY_LABEL = re.compile(rf"{_W}(?:отрасл\w*|industry)[ \t]*[:=—-][ \t]*[«\"']?\Z", re.I)
+
+# Слова об оплате труда. Защищают находку, если стоят ближе к ней, чем чужая выплата.
+_PAY = re.compile(
+    rf"{_W}(?:оклад\w*|зарплат\w*|заработн\w*|зп|з/п|зарабатыва\w*|оплат\w* труда|труда|ставк\w*|"
+    rf"на руки|получа\w*|salary|salaries|wages?|pay|payroll|compensation){_E}", re.I)
+_SALARY = re.compile(rf"{_W}(?:оклад\w*|зарплат\w*|заработн\w*|зп|з/п|оплат\w* труда|salary|wages?|pay){_E}", re.I)
 _NOT_PAY = re.compile(
-    r"компенсаци\w*|парковк\w*|обучени\w*|материальн\w* помощ\w*|штраф\w*|проезд\w*|аренд\w* жиль\w*|"
-    r"доставк\w*|прокат\w*", re.I)
-_SUM = re.compile(r"\bсумма\b", re.I)
-_PERIOD = re.compile(r"мес|час|год|ежемес", re.I)
+    rf"{_W}(?:компенсаци\w*|парковк\w*|обучени\w*|материальн\w* помощ\w*|штраф\w*|проезд\w*|"
+    rf"аренд\w* жиль\w*|доставк\w*|прокат\w*|сумма к оплате){_E}", re.I)
+# Конец фразы или ячейки: слово из прошлого предложения или соседнего поля значение не описывает.
+_CLAUSE = re.compile(r"[;|\n\r!?]|\.(?=\s)")
+_LATIN = str.maketrans("aAeEoOpPcCxXyBHKkMT", "аАеЕоОрРсСхХуВНКкМТ")
+
+
+def _cyrillic(part: str) -> str:
+    """OCR путает буквы: «Оклaд» с латинской «a» читаем как «Оклад». Чисто латинские слова не трогаем."""
+    return re.sub(r"\w+", lambda m: m[0].translate(_LATIN) if re.search("[а-яё]", m[0], re.I) else m[0], part)
 
 
 def wrong_industry(text: str, start: int, end: int) -> bool:
     """Отрасль — сфера деятельности организации, а не название отдела, вакансии или код."""
-    return bool(_UNIT.search(text[max(0, start - 40):start]) or _CODE.fullmatch(text[start:end]))
+    left = _cyrillic(text[max(0, start - 40):start])
+    if _UNIT.search(left):
+        return True
+    return bool(_CODE.fullmatch(text[start:end]) and not _INDUSTRY_LABEL.search(left))
 
 
 def wrong_salary(text: str, start: int, end: int) -> bool:
-    """Зарплата — плата за труд человека. Компенсации, штрафы и суммы услуг снимаются,
-    только если рядом слева нет слов об оплате труда. Число без подписи остаётся."""
-    left = text[max(0, start - 90):start].rsplit("\n", 1)[-1]
-    if _PAY.search(left[-40:]):
-        return False
+    """Зарплата — плата за труд человека, в том числе число без подписи, понятное по фразе.
+
+    Снимаем только чужую выплату в той же фразе или ячейке: компенсацию, штраф, обучение, проезд,
+    сумму к оплате услуги. Слово об оплате труда ближе к значению, справа от него или подпись
+    на строке выше находку сохраняют.
+    """
     value = text[start:end]
-    if _NOT_PAY.search(left) or _SUM.search(left) and not _PERIOD.search(value):
+    window = _cyrillic(text[max(0, start - 90):start])
+    left = _CLAUSE.split(window)[-1]
+    right = _CLAUSE.split(_cyrillic(text[end:end + 40]), 1)[0]
+    if re.search(r"\bкод[ \t:№]*\Z", left, re.I) and re.fullmatch(r"\d{6}", value):
         return True
-    return bool(re.fullmatch(r"\d{6}", value))
+    if _PAY.search(right[:25]):
+        return False
+    if not left.strip():
+        # Значение в начале строки: подпись бланка стоит строкой выше.
+        lines = window.split("\n")
+        if len(lines) > 1 and _PAY.search(lines[-2]):
+            return False
+    neg = None
+    for neg in _NOT_PAY.finditer(left):
+        pass
+    if not neg or len(left) - neg.end() > 40:
+        return False
+    between = left[neg.end():]
+    if re.search(r"\d", between) or _PAY.search(between):
+        return False
+    # «Зарплата на время обучения 50 000»: чужое слово уточняет оплату труда, а не заменяет её.
+    before = left[:neg.start()]
+    pay = None
+    for pay in _SALARY.finditer(before):
+        pass
+    return not (pay and not re.search(r"\d", before[pay.end():]))
 
 
 def _allowed(text: str, span: Span) -> bool:
