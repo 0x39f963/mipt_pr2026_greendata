@@ -51,8 +51,9 @@ ENV PII_B34_ALL=1 \
     PII_FASTINO_PREFILTER=1 \
     PII_FASTINO_GPU=1 \
     PII_GUARD_SINGLE_PASS=1
-# Добавления трёх типов на страницах (список по умолчанию strict_3) и выравнивание малого наклона страницы.
+# Добавления на страницах (расширенный список из 19 типов вместо строгих трёх) и выравнивание малого наклона страницы.
 ENV PII_PAGE_ADD=1 \
+    PII_PAGE_ADD_WIDE=1 \
     PII_DESKEW=1 \
     PII_DESKEW_MIN_DEG=3.0 \
     PII_DESKEW_MAX_DEG=22.5 \
