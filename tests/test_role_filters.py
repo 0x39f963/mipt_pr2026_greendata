@@ -319,6 +319,29 @@ class RoleTest(unittest.TestCase):
         self.assertTrue(found)
         self.assertEqual(filter_roles(text, found), [])
 
+    def test_third_review_cases(self):
+        """Вычет или исключение чужой выплаты из суммы оставляет зарплату; WEB-3 — не код сектора."""
+        from experiments import salary_rule_k
+        value = "95 000 руб. в месяц"
+        for text in [
+            "Получаю за вычетом штрафа 95 000 руб. в месяц",
+            "Заработок без компенсации проезда 95 000 руб. в месяц",
+            "Расчётный лист\nПосле вычета штрафов мой заработок — 95 000 руб. в месяц",
+            "Получаю после вычета штрaфа 95 000 руб. в месяц",
+            "Получаю после штрафа 95 000 руб. в месяц (net)",
+        ]:
+            found = salary_rule_k.propose(text)
+            self.assertEqual([text[s.start:s.end] for s in found], [value], text)
+            self.assertEqual(filter_roles(text, found), found, text)
+            self.check("ЗАРПЛАТА", text, value, True)
+        self.check("ЗАРПЛАТА", "Получаю компенсацию проезда 3 500 руб. в месяц", "3 500 руб. в месяц", False)
+        text = "Company profile\nSector: WEB-3"
+        found = [s for s in RuleDetector().detect(text) if s.type == "ОТРАСЛЬ"]
+        self.assertEqual([text[s.start:s.end] for s in found], ["WEB-3"])
+        self.assertEqual(filter_roles(text, found), found)
+        self.check("ОТРАСЛЬ", text, "WEB-3", True)
+        self.check("ОТРАСЛЬ", "Sector: AB-12", "AB-12", False, source="label")
+
     def test_operation_reference(self):
         value = "ХХХ1234567890"
         for label in ("Референс", "Операция", "Код операции"):
