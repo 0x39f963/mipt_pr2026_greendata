@@ -22,6 +22,11 @@ _OPERATION = re.compile(
     r"\b(?:операци\w*|транзакци\w*|списани\w*|зачислени\w*|дата\s+проводки|transaction|posting|posted|"
     r"purchase|card payment|withdrawal|refund)\b", re.I)
 _CARD_LINE = re.compile(r"[*•xх]{2,} ?\d{4}|card", re.I)
+# Месяц и год без подписи срока. Карту выпускают на 3–5 лет, поэтому год срока 20…39 (2020…2039);
+# «03-14» или «12-05» в выписке — это месяц и день операции, а не срок.
+_YEAR_FORM = re.compile(r"\d{1,2}\s*([./ -])\s*(\d{2}|\d{4})")
+# «Срок действия:» вплотную без слова «карта» тоже подпись срока: год у такой находки любой.
+_TERM_CAPTION = re.compile(rf"{_START}срок\w*(?:[ \t]+действи\w*)?[ \t]*[:=]?[ \t]*$", re.I)
 _OTHER_ROLE = re.compile(
     rf"{_START}(?:гарант\w*|период\w*|договор\w*|предложени\w*|тариф\w*|ключ\w*|сертификат\w*|токен\w*|"
     r"лицензи\w*|кешб[эе]к\w*|балл\w*|цен[аыуе]?\b|аренд\w*|отч[её]т\w*|график\w*|соглашени\w*|полис\w*|"
@@ -65,6 +70,12 @@ def _expiry_kept(text, span, cards, used) -> bool:
     end = text.find("\n", span.end)
     line = text[start:end if end >= 0 else len(text)]
     before = [c for c in cards if start <= c.end <= span.start and span.start - c.end <= 60]
+    # Первая дата после полного номера карты или «ММ/ГГ» после маски — обычная запись срока,
+    # в том числе истёкшего: год не проверяем.
+    form = _YEAR_FORM.fullmatch(value.strip())
+    after_card = before or _CARD_TAIL.search(text[max(start, span.start - 60):span.start])
+    if form and not before and not (form[1] == "/" and after_card) and not _TERM_CAPTION.search(left) and not _card_year(form[2]):
+        return False
     if before:
         # В строке выписки сроком может быть только первая дата после номера.
         card = before[-1]
@@ -76,6 +87,14 @@ def _expiry_kept(text, span, cards, used) -> bool:
         return False
     sentence = re.split(r"[.;!?]\s", text[max(start, span.start - 60):span.start])[-1]
     return not (any(c.isdigit() for c in value) and _OTHER_ROLE.search(sentence))
+
+
+# Последние четыре цифры маски или полного номера карты.
+_CARD_TAIL = re.compile(r"(?:[*•xх]{2,} ?|\d{4}[ -]?\d{2}[*•xх\d]{2}[ -]?[*•xх\d]{4}[ -]?)(\d{4})(?!\d)", re.I)
+
+
+def _card_year(year: str) -> bool:
+    return 20 <= int(year[-2:]) <= 39 and (len(year) == 2 or year.startswith("20"))
 
 
 _VIN = re.compile(r"(?<!\w)[A-HJ-NPR-Za-hj-npr-z0-9]{17}(?!\w)")
