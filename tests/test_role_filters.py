@@ -69,23 +69,24 @@ class RoleTest(unittest.TestCase):
 
     def test_expiry_year_without_caption(self):
         pan = "4000001234567899"
-        # Месяц и день операции: год меньше 20 или больше 39, подписи срока нет.
+        # «ММ-ДД» в строке операции без подписи срока и без CVV: год меньше 20 — месяц и день операции.
         for text, value in [
-            ("card ****1234\n03-14", "03-14"), ("card ****1234 03-14", "03-14"), ("Покупка 12-05 Market", "12-05"), ("Карта 05.19", "05.19"),
-            ("Списано 05 14 по карте", "05 14"), ("Продлено 02/2041", "02/2041"), ("Остаток на 05.2019", "05.2019"),
-            ("**** 1234 12-15 Market", "12-15"), ("Debit card ****1234 08 . 14", "08 . 14"),
+            ("Покупка 12-05 Market", "12-05"), ("Операция 03-14 Market", "03-14"), ("Card purchase 11-02 Shop", "11-02"),
         ]:
             self.expiry(text, value, False)
-        # Подпись срока, дата сразу после полного номера или «ММ/ГГ» после маски: год любой,
-        # в том числе у истёкшей карты.
+        # Остальные формы по одному году не снимаются: архивные «ММ/ГГ», «ММ.ГГ», год из четырёх цифр,
+        # дата без слова операции, дата рядом с CVV, подпись срока, первая дата после номера.
         for text, value in [
-            ("Срок действия: 12/19", "12/19"), ("exp 05-29", "05-29"), ("Карта до 05.29", "05.29"),
-            ("Срок действия карты: 05/2018", "05/2018"), ("Карта действовала до 11.18", "11.18"),
+            ("card ****1234 03-14", "03-14"), ("Карта 05.19", "05.19"), ("Продлено 02/2041", "02/2041"),
+            ("Остаток на 05.2019", "05.2019"), ("**** 1234 12-15 Market", "12-15"), ("Карта ****1234 05-19 CVV 123", "05-19"),
+            ("Покупка, срок действия: 05-19", "05-19"), ("Срок действия: 12/19", "12/19"), ("exp 05-29", "05-29"),
+            ("Карта до 05.29", "05.29"), ("Срок действия карты: 05/2018", "05/2018"), ("Карта действовала до 11.18", "11.18"),
             ("card ****1234 03-27", "03-27"), ("Карта 05 2031", "05 2031"), ("Карта ****3333 11/19 (закрыта)", "11/19"),
         ]:
             self.expiry(text, value, True)
         for text, value in [(f"{pan} 05/19 123", "05/19"), (f"{pan} 05/29 CVV 123", "05/29"),
-                            (f"Архив: {pan} | 11/17 | закрыта", "11/17"), (f"{pan} 08-14", "08-14")]:
+                            (f"Архив: {pan} | 11/17 | закрыта", "11/17"), (f"{pan} 08-14", "08-14"),
+                            (f"Покупка {pan} 08-14", "08-14")]:
             self.expiry(text, value, True, pan)
 
     def series(self, text, values, keep, pans=(), series=True):
@@ -96,7 +97,8 @@ class RoleTest(unittest.TestCase):
             dates.append(Span(a, a + len(value), "КАРТА_СРОК", .95, "context"))
             start = a + len(value)
         kept = filter_expiry(text, spans + dates, series=series)
-        self.assertEqual([d in kept for d in dates], [keep] * len(dates), text)
+        want = keep if isinstance(keep, list) else [keep] * len(dates)
+        self.assertEqual([d in kept for d in dates], want, text)
 
     def test_expiry_operation_series(self):
         rows = ("Debit card ****1234 03-24 Market 1 200,00", "Debit card ****1234 04-25 Cafe 300,00",
@@ -170,6 +172,49 @@ class RoleTest(unittest.TestCase):
             self.expiry(text, value, True)
         for text, value in [("Дата 14\n05/2029", "05/2029"), ("Срок 14/05/2029", "05/2029")]:
             self.expiry(text, value, text.startswith("Дата"))
+
+    def test_expiry_signed_terms_round2(self):
+        # Подписи из финансовых правил: обязательное поле, «истекает», неразрывные пробелы, OCR-отступ.
+        for text, value in [
+            ("Реквизиты карты\nСрок действия*: 05/19", "05/19"), ("Карта\nСрок действия истекает: 05/19", "05/19"),
+            ("Карта\nДействует до\n\u00a005/19", "05/19"), ("VALID THROUGH:\u202f05/19", "05/19"),
+            ("Карта\nGOOD\u00a0THRU: 11/18", "11/18"), ("Покупка\nСрок действия*: 05-19", "05-19"),
+        ]:
+            self.expiry(text, value, True)
+        self.series("Держатель | Действует до\nА | 05/17\nБ | 08/18\nВ | 01/19", ["05/17", "08/18", "01/19"], True)
+        # Подписанный столбец сроков с суммами и словом «Выписка» в документе.
+        self.series("Выписка\nCard number | Good through\nА | 05-27\nБ | 06-28\nВ | 07-29", ["05-27", "06-28", "07-29"], True)
+        self.series("Держатель | Действует до | Остаток\nА | 05-27 | 10,00\nБ | 06-28 | 20,00\nВ | 07-29 | 30,00",
+                    ["05-27", "06-28", "07-29"], True)
+        # Смешанная группа: две операции снимаются, срок в реквизитах с CVV на следующей строке остаётся.
+        mixed = ("Выписка\ncard ****1234 03-24 Market 30,00\ncard ****1234 04-25 Cafe 90,00\n\n"
+                 "Реквизиты карты\ncard ****1234 05-26\nCVV 123")
+        self.series(mixed, ["03-24", "04-25", "05-26"], [False, False, True])
+        # Часть даты с разделителем на прошлой строке по-прежнему снимает находку.
+        self.expiry("Дата операции: 12.\n05.2026", "05.2026", False)
+
+    def test_expiry_rule_candidates_survive(self):
+        # Кандидаты правил под подписью или шапкой проходят всю цепочку фильтров.
+        from pii.role_filters import filter_access
+        detector = RuleDetector()
+        for text in ("Реквизиты карты\nСрок действия*: 05/19", "Карта\nСрок действия истекает: 05/19",
+                     "Карта\nДействует до\n\u00a005/19", "VALID THROUGH:\u202f05/19", "Карта\nGOOD\u00a0THRU: 11/18",
+                     "Держатель | Действует до\nА | 05/17\nБ | 08/18\nВ | 01/19",
+                     "Выписка\nCard number | Good through\nА | 05-27\nБ | 06-28\nВ | 07-29",
+                     "Держатель | Действует до | Остаток\nА | 05-27 | 10,00\nБ | 06-28 | 20,00\nВ | 07-29 | 30,00",
+                     "Срок действия | 05/19", "Срок действия\n  05/19", "VALID THROUGH: 05/19", "Карта\nGOOD THRU: 11/18"):
+            found = detector.detect(text)
+            terms = [s for s in found if s.type == "КАРТА_СРОК"]
+            self.assertTrue(terms, text)
+            kept = filter_access(text, filter_expiry(text, filter_roles(text, found)))
+            self.assertEqual([s in kept for s in terms], [True] * len(terms), text)
+
+    def test_expiry_term_caption_is_fast(self):
+        import time
+        text = "Срок" + "\t" * 40 + "X 05/19"
+        a = time.perf_counter()
+        self.expiry(text, "05/19", True)
+        self.assertLess(time.perf_counter() - a, 0.05)
 
     def test_expiry_after_merge(self):
         text = "Срок карты 02.29. Card purchase **** 1234 04/29"

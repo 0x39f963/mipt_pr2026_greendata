@@ -8,12 +8,13 @@ _START = r"(?<![^\W\d_])"
 _MONTH_YEAR = re.compile(r"\d{1,2}\s*[./-]\s*\d{2,4}")
 _DAY_MONTH = re.compile(r"\d{1,2}(?:\.?\s+[^\W\d_]{3,9}\.?)?")
 # Вплотную стоящие день или год. Хвост номера карты длиннее, три цифры справа похожи на CVV.
-# Конец строки — \Z: «$» совпадает и перед переводом строки, тогда срок в начале строки после
-# строки с цифрой на конце («Номер: 4000…7899\n05/29») считался бы куском даты.
-_DATE_LEFT = re.compile(r"\d\Z|(?<!\d)(?:\d{1,2}|(?:19|20)\d{2})[./-]\Z")
+# Цифра вплотную — только до \Z: «$» совпадает и перед переводом строки, тогда срок в начале строки
+# после строки с цифрой на конце («Номер: 4000…7899\n05/29») считался бы куском даты. Часть даты
+# с разделителем на конце прошлой строки («12.\n05.2026») по-прежнему снимает находку.
+_DATE_LEFT = re.compile(r"\d\Z|(?<!\d)(?:\d{1,2}|(?:19|20)\d{2})[./-]$")
 _DATE_RIGHT = re.compile(r"\d|[./-](?:\d{1,2}|\d{4})(?!\d)")
 # То же через пробелы. Перед ними номер карты или другой срок датой не считаются.
-_SPACED_LEFT = re.compile(r"(?<![\d/.-])\d{1,2}[ \t]*[./-][ \t]*\Z")
+_SPACED_LEFT = re.compile(r"(?<![\d/.-])\d{1,2}[ \t]*[./-][ \t]*$")
 _SPACED_RIGHT = re.compile(r"[ \t]*[./-][ \t]*(?:\d{1,2}|\d{4})(?!\d)")
 _EXPIRY_CUE = re.compile(
     rf"(?:{_START}(?:exp(?:iry|ires|iration)?(?:_date)?|valid[_ ]?(?:thru|until|to)|годн[аоы]|годен)|"
@@ -30,13 +31,16 @@ _CARD_LINE = re.compile(r"[*•xх]{2,} ?\d{4}|card", re.I)
 _YEAR_FORM = re.compile(r"(?:0?[1-9]|1[0-2])[ \t]*([./ -])[ \t]*(\d{2}|\d{4})")
 # Подпись срока для проверки года — шире _EXPIRY_CUE: без слова «карта», по-английски, с пояснением
 # формата «(ММ/ГГ)», через «|», табуляцию, тире, перенос строки и отступ после OCR.
-_TERM_WORD = (r"(?:срок\w*(?:[ \t]+(?:действи|окончани)\w*)?(?:[ \t]+карт\w*)?(?:[ \t]+до)?|действ\w*[ \t]+до|"
+_TERM_WORD = (r"(?:срок\w*(?:[ \t]+(?:действи|окончани)\w*)?(?:[ \t]+карт\w*)?(?:[ \t]+(?:до|истека\w*))?|"
+              r"действ\w*[ \t]+до|"
               r"годн\w*(?:[ \t]+до)?|годен(?:[ \t]+до)?|(?:card[ _-]?)?exp(?:iry|ires|iration)?(?:[ _-]?date)?|"
               r"(?:valid|good)(?:[ _-]?(?:thru|through|until|till|to))?)")
 _TERM_CAPTION = re.compile(
-    rf"{_START}{_TERM_WORD}(?![^\W\d_])(?:[ \t]*\([^()\n]{{0,15}}\))?[ \t]*(?:[:=|\t—–-][ \t]*)*(?:\r?\n[ \t]*)?\Z", re.I)
+    rf"{_START}{_TERM_WORD}(?![^\W\d_])(?:[ \t]*\([^()\n]{{0,15}}\))?[ \t:=|*—–-]*(?:\r?\n[ \t]*)?\Z", re.I)
 # Шапка столбца срока: подпись без значения даты, цифры номера столбца или страницы допустимы.
-_EXPIRY_HEADER = re.compile(rf"{_START}(?:срок\w*|exp(?:iry|ires|iration)?(?![^\W\d_])|valid\w*|good thru|годн\w*|годен)", re.I)
+_EXPIRY_HEADER = re.compile(
+    rf"{_START}(?:срок\w*|exp(?:iry|ires|iration)?(?![^\W\d_])|valid\w*|good[ _-]?(?:thru|through|until)|"
+    r"действ\w*[ \t]+до|годн\w*|годен)", re.I)
 _ANY_DATE = re.compile(r"\d{1,2}[ \t]*[./-][ \t]*\d{2,4}")
 _OTHER_ROLE = re.compile(
     rf"{_START}(?:гарант\w*|период\w*|договор\w*|предложени\w*|тариф\w*|ключ\w*|сертификат\w*|токен\w*|"
@@ -81,12 +85,13 @@ def _expiry_kept(text, span, cards, used) -> bool:
     end = text.find("\n", span.end)
     line = text[start:end if end >= 0 else len(text)]
     before = [c for c in cards if start <= c.end <= span.start and span.start - c.end <= 60]
-    # Первая дата после полного номера карты или «ММ/ГГ» после маски — обычная запись срока,
-    # в том числе истёкшего: год не проверяем.
+    # Год проверяется только у «ММ-ДД» в строке операции без CVV: архивные «ММ/ГГ», «ММ.ГГ» и годы
+    # из четырёх цифр по одной форме не снимаются. Подпись срока, шапка столбца и первая дата
+    # после полного номера карты год не ограничивают.
     form = _YEAR_FORM.fullmatch(value.strip())
-    after_card = before or _CARD_TAIL.search(text[max(start, span.start - 60):span.start])
-    if (form and not before and not (form[1] == "/" and after_card) and not _card_year(form[2])
-            and not _TERM_CAPTION.search(left) and not (start and _header_above(text, start))):
+    if (form and _MONTH_DAY.fullmatch(value.strip()) and not before and not _card_year(form[2])
+            and (_OPERATION.search(line) or _PURCHASE.search(line)) and not _CODE_NEAR.search(line)
+            and not _TERM_CAPTION.search(left.translate(_SPACES)) and not (start and _header_above(text, start))):
         return False
     if before:
         # В строке выписки сроком может быть только первая дата после номера.
@@ -109,13 +114,14 @@ _CARD_TAIL = re.compile(
 
 def _header_above(text, start) -> bool:
     """Строкой выше в пределах 12 строк есть шапка столбца срока без самой даты."""
-    lines = text[max(0, start - 3000):start].split("\n")[-13:-1]
+    lines = text[max(0, start - 3000):start].translate(_SPACES).split("\n")[-13:-1]
     return any(_EXPIRY_HEADER.search(line) and not _ANY_DATE.search(line) for line in lines)
 
 
 # Месяц и день операции; год из четырёх цифр и «ММ/ГГ» серией не снимаются.
 _MONTH_DAY = re.compile(r"(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])")
 _MONEY = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0]?\d{3})*[.,]\d{2}(?![\d.,])")
+_PURCHASE = re.compile(r"\bпокупка\b", re.I)
 _STATEMENT = re.compile(r"\b(?:statement|выписк\w*)\b", re.I)
 _CODE_NEAR = re.compile(r"\b(?:cvv2?|cvc2?|код\w* безопасности)\b", re.I)
 
@@ -124,8 +130,8 @@ def _date_series(text, spans, cards) -> set:
     """Даты операций выписки, принятые за срок: три и больше «ММ-ДД» без подписи срока,
     по одной на строке, у строки карты или в одном столбце.
 
-    Снимается только дата с признаком операции: слово операции или сумма в своей строке
-    или в соседней, либо слово «выписка» в документе. Не входят в серию первая дата после
+    Снимается только дата с признаком операции: слово операции или сумма в своей строке;
+    сумма строкой ниже — только в выписке, при найденной карте и без CVV на той строке. Не входят в серию первая дата после
     полного номера карты и дата рядом с CVV. Список разных карт и таблица с шапкой срока
     (в пределах 12 строк выше) остаются целиком: в выписке одна-две карты повторяются,
     а в списке большинство карт разные (перевыпущенная карта может встретиться дважды).
@@ -151,7 +157,7 @@ def _date_series(text, spans, cards) -> set:
             end = end if end >= 0 else len(text)
             below = text.find("\n", end + 1) if end < len(text) else end
             left = text[max(0, span.start - 70):span.start]
-            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left) or (start and _header_above(text, start)):
+            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left.translate(_SPACES)) or (start and _header_above(text, start)):
                 break
             starts.add(start)
             columns.add(span.start - start)
@@ -160,8 +166,12 @@ def _date_series(text, spans, cards) -> set:
             tail = text[pan[-1].end - 4:pan[-1].end] if pan else None
             found = _CARD_TAIL.findall(near)
             tails.append(tail or (found[-1] if found else None) or ("card" if _CARD_LINE.search(near) else None))
-            around = text[above:span.start] + " " + text[span.end:below if below >= 0 else len(text)]
-            proof.append(statement or bool(_OPERATION.search(around) or _MONEY.search(around)))
+            # Признак операции — в своей строке; сумма строкой ниже засчитывается только в выписке,
+            # при найденной карте и без CVV на той строке.
+            around = text[start:span.start] + " " + text[span.end:end]
+            next_line = text[end:below if below >= 0 else len(text)]
+            proof.append(bool(_OPERATION.search(around) or _MONEY.search(around)
+                              or (statement and found and _MONEY.search(next_line) and not _CODE_NEAR.search(next_line))))
         else:
             digits = [t for t in tails if t and t != "card"]
             card_list = len(digits) >= 2 and len(set(digits)) > len(digits) / 2
