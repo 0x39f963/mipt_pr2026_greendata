@@ -84,6 +84,25 @@ _STANDALONE_COOKIE_KEY_RE = re.compile(
     re.I,
 )
 
+# Идентификатор сессии (решение владельца: в журнале это COOKIE): sid, auth.sid, PHPSESSID, ASPSESSIONID…
+_SESSION_NAME_RE = re.compile(r"sess|(?:^|[._-])sid(?:$|[._-])", re.I)
+_NOT_SESSION_RE = re.compile(r"(?:^|[._-])(?:token|key|secret|cookie)(?:$|[._-])", re.I)
+# Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов
+_NOT_ID_PARTS = frozenset((
+    "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
+    "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
+    "transaction etag hash nonce version build").split())
+
+
+def _session_key(key: str) -> bool:
+    return bool(_SESSION_NAME_RE.search(key)) and not _NOT_SESSION_RE.search(key)
+
+
+def _not_identifying(key: str) -> bool:
+    parts = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", key)
+    return bool(_NOT_ID_PARTS.intersection(w.lower() for w in parts))
+
+
 # Шаблоны технических значений, которые не являются cookie
 _WIN_SID_RE = re.compile(r"^S-\d-\d+(?:-\d+)+$", re.I)
 _HEX_INT_RE = re.compile(r"^0[xX][0-9a-fA-F]+$")
@@ -195,7 +214,9 @@ def _apply_with_flags(
 
         ls = text.rfind("\n", 0, s) + 1
         left_line = text[ls:s]
-        has_hdr, in_hdr = _header_state(left_line)
+        # «Cookie: prefs=uid=…»: внешнее имя держит пару, состояние заголовка считаем до него
+        holder = re.search(r"[A-Za-z_][\w.-]{0,63}=$", left_line)
+        has_hdr, in_hdr = _header_state(left_line[:holder.start()] if holder else left_line)
         has_ckw = in_hdr or bool(_COOKIE_WORD_RE.search(text[max(0, s - _CONTEXT_WINDOW):s]))
 
         prev_ch = text[s - 1] if s > ls else ""
@@ -254,6 +275,9 @@ def _apply_with_flags(
             if fk_low in _COOKIE_META_KEYS:
                 _rec("A_cookie_meta")
                 continue
+            if _not_identifying(full_k):
+                _rec("A_not_identifying")
+                continue
             if fk_low in ("cookie", "set-cookie", "cookies") and "=" not in full_v:
                 _rec("A_cookie_config")
                 continue
@@ -281,7 +305,7 @@ def _apply_with_flags(
                 if len(full_v) <= 22 and _ALPHA_WORD_NO_DIGIT_RE.fullmatch(full_v):
                     _rec("A_word_val")
                     continue
-                if "." in full_k and fk_low not in _ALLOWED_DOTTED_COOKIE_KEYS:
+                if "." in full_k and fk_low not in _ALLOWED_DOTTED_COOKIE_KEYS and not _session_key(full_k):
                     _rec("A_dotted_prop_key")
                     continue
                 if fk_low in _GENERIC_SESSION_KEYS and full_v.isdigit() and not has_ckw:
@@ -290,7 +314,7 @@ def _apply_with_flags(
 
         # --- Подправило B: фильтр захвата самого заголовка Cookie (RFC 6265, структурные журналы) ---
         if enable_b:
-            if has_hdr and not in_hdr and not _STANDALONE_COOKIE_KEY_RE.fullmatch(full_k):
+            if has_hdr and not in_hdr and not _STANDALONE_COOKIE_KEY_RE.fullmatch(full_k) and not _session_key(full_k):
                 _rec("B_header_leak")
                 continue
 

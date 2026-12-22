@@ -114,7 +114,7 @@ STD_COOKIE_KEYS = re.compile(
     r'^(?:'
     r'session_?id|sessionid2?|sess_?id|jsessionid|phpsessid|aspsessionid|asp\.net_sessionid'
     r'|laravel_session|rack\.session|django_session|user_session|web_session|app_session|auth_session'
-    r'|session_token|session_key|sess_token|auth_sid|user_sid|sid_token'
+    r'|auth_sid|user_sid'
     r'|csrf_?token|xsrf_?token|csrf-token|xsrf-token|_csrf'
     r'|auth_cookie|session_cookie|remember_token|remember_me|rememberme'
     r'|connect\.sid|__(?:Host|Secure|cf)-[A-Za-z0-9._-]+'
