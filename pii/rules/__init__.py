@@ -4,7 +4,7 @@ import re
 
 from pii.contracts import Span
 
-from . import fields, finance, identity, layout, network, organizations, wrapped
+from . import doc_series, fields, finance, identity, layout, network, organizations, wrapped
 from . import formats
 from .core import ALLOW_EMAIL, ALLOW_PHONE, BLOCK_ALL, Matches, OTHER, SERVICE, SMS_KEY
 
@@ -29,6 +29,8 @@ class RuleDetector:
     """Разбираем поля и весь текст, затем выбираем непересекающиеся находки."""
 
     def detect(self, text: str) -> list[Span]:
+        # Находки страницы (поля анкеты, номера по геометрии) добавляются позже, в pipeline.
+        protected = [*(getattr(text, "form_candidates", None) or ()), *(getattr(text, "number_candidates", None) or ())]
         if cells := getattr(text, "cells", None):
             # Извлечённая колонка подписей не должна связываться с колонтитулом.
             chars = list(text)
@@ -71,5 +73,7 @@ class RuleDetector:
         # При равном весе явная колонка важнее случайного соседства в тексте.
         scan(matches)
         wrapped.detect(matches)
+        # Серия и номер по отдельной подписи — только на месте, не занятом другими правилами.
+        doc_series.detect(matches, protected)
         # Новые записи значений занимают только место, свободное от прежних правил.
         return formats.extend(matches, matches.result())
