@@ -24,9 +24,18 @@ _OPERATION = re.compile(
 _CARD_LINE = re.compile(r"[*•xх]{2,} ?\d{4}|card", re.I)
 # Месяц и год без подписи срока. Карту выпускают на 3–5 лет, поэтому год срока 20…39 (2020…2039);
 # «03-14» или «12-05» в выписке — это месяц и день операции, а не срок.
-_YEAR_FORM = re.compile(r"\d{1,2}\s*([./ -])\s*(\d{2}|\d{4})")
-# «Срок действия:» вплотную без слова «карта» тоже подпись срока: год у такой находки любой.
-_TERM_CAPTION = re.compile(rf"{_START}срок\w*(?:[ \t]+действи\w*)?[ \t]*[:=]?[ \t]*$", re.I)
+# Компоненты в одной строке: «05\n/19» после OCR может склеить разные строки.
+_YEAR_FORM = re.compile(r"(?:0?[1-9]|1[0-2])[ \t]*([./ -])[ \t]*(\d{2}|\d{4})")
+# Подпись срока для проверки года — шире _EXPIRY_CUE: без слова «карта», по-английски, с пояснением
+# формата «(ММ/ГГ)», через «|», табуляцию, тире, перенос строки и отступ после OCR.
+_TERM_WORD = (r"(?:срок\w*(?:[ \t]+(?:действи|окончани)\w*)?(?:[ \t]+карт\w*)?(?:[ \t]+до)?|действ\w*[ \t]+до|"
+              r"годн\w*(?:[ \t]+до)?|годен(?:[ \t]+до)?|(?:card[ _-]?)?exp(?:iry|ires|iration)?(?:[ _-]?date)?|"
+              r"(?:valid|good)(?:[ _-]?(?:thru|through|until|till|to))?)")
+_TERM_CAPTION = re.compile(
+    rf"{_START}{_TERM_WORD}(?![^\W\d_])(?:[ \t]*\([^()\n]{{0,15}}\))?[ \t]*(?:[:=|\t—–-][ \t]*)*(?:\r?\n[ \t]*)?\Z", re.I)
+# Шапка столбца срока: подпись без значения даты, цифры номера столбца или страницы допустимы.
+_EXPIRY_HEADER = re.compile(rf"{_START}(?:срок\w*|exp(?:iry|ires|iration)?(?![^\W\d_])|valid\w*|good thru|годн\w*|годен)", re.I)
+_ANY_DATE = re.compile(r"\d{1,2}[ \t]*[./-][ \t]*\d{2,4}")
 _OTHER_ROLE = re.compile(
     rf"{_START}(?:гарант\w*|период\w*|договор\w*|предложени\w*|тариф\w*|ключ\w*|сертификат\w*|токен\w*|"
     r"лицензи\w*|кешб[эе]к\w*|балл\w*|цен[аыуе]?\b|аренд\w*|отч[её]т\w*|график\w*|соглашени\w*|полис\w*|"
@@ -74,7 +83,8 @@ def _expiry_kept(text, span, cards, used) -> bool:
     # в том числе истёкшего: год не проверяем.
     form = _YEAR_FORM.fullmatch(value.strip())
     after_card = before or _CARD_TAIL.search(text[max(start, span.start - 60):span.start])
-    if form and not before and not (form[1] == "/" and after_card) and not _TERM_CAPTION.search(left) and not _card_year(form[2]):
+    if (form and not before and not (form[1] == "/" and after_card) and not _card_year(form[2])
+            and not _TERM_CAPTION.search(left) and not (start and _header_above(text, start))):
         return False
     if before:
         # В строке выписки сроком может быть только первая дата после номера.
@@ -89,55 +99,72 @@ def _expiry_kept(text, span, cards, used) -> bool:
     return not (any(c.isdigit() for c in value) and _OTHER_ROLE.search(sentence))
 
 
-# Последние четыре цифры маски или полного номера карты.
-_CARD_TAIL = re.compile(r"(?:[*•xх]{2,} ?|\d{4}[ -]?\d{2}[*•xх\d]{2}[ -]?[*•xх\d]{4}[ -]?)(\d{4})(?!\d)", re.I)
-# Шапка столбца срока без значений: «Срок действия», «Exp», «Valid thru».
-_EXPIRY_HEADER = re.compile(rf"{_START}(?:срок\w*|exp(?:iry|ires|iration)?(?![^\W\d_])|valid\w*|годн\w*|годен)", re.I)
+# Последние четыре цифры маски или полного номера карты; после маски любые пробелы, в том числе неразрывные.
+_GAP = "[ \\t\u00a0\u202f]"
+_CARD_TAIL = re.compile(
+    rf"(?:[*•xх]{{2,}}{_GAP}*|\d{{4}}{_GAP}?-?\d{{2}}[*•xх\d]{{2}}{_GAP}?-?[*•xх\d]{{4}}{_GAP}?-?)(\d{{4}})(?!\d)", re.I)
+
+
+def _header_above(text, start) -> bool:
+    """Строкой выше в пределах 12 строк есть шапка столбца срока без самой даты."""
+    lines = text[max(0, start - 3000):start].split("\n")[-13:-1]
+    return any(_EXPIRY_HEADER.search(line) and not _ANY_DATE.search(line) for line in lines)
+
+
+# Месяц и день операции; год из четырёх цифр и «ММ/ГГ» серией не снимаются.
+_MONTH_DAY = re.compile(r"(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])")
+_MONEY = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0]?\d{3})*[.,]\d{2}(?![\d.,])")
+_STATEMENT = re.compile(r"\b(?:statement|выписк\w*)\b", re.I)
+_CODE_NEAR = re.compile(r"\b(?:cvv2?|cvc2?|код\w* безопасности)\b", re.I)
 
 
 def _date_series(text, spans, cards) -> set:
-    """Три и больше дат одной формы без подписи срока, по одной на строке, у строки карты
-    или в одном столбце, — это даты операций выписки, а не срок. Снимаются все.
+    """Даты операций выписки, принятые за срок: три и больше «ММ-ДД» без подписи срока,
+    по одной на строке, у строки карты или в одном столбце.
 
-    Список разных карт со своими сроками («**** 1111 05/27», «**** 2222 08/28») — не выписка:
-    в выписке одна-две карты повторяются, а в списке большинство карт разные (перевыпущенная
-    карта может встретиться дважды). Шапка столбца срока выше тоже оставляет все.
+    Снимается только дата с признаком операции: слово операции или сумма в своей строке
+    или в соседней, либо слово «выписка» в документе. Не входят в серию первая дата после
+    полного номера карты и дата рядом с CVV. Список разных карт и таблица с шапкой срока
+    (в пределах 12 строк выше) остаются целиком: в выписке одна-две карты повторяются,
+    а в списке большинство карт разные (перевыпущенная карта может встретиться дважды).
     """
-    groups = {}
+    statement = bool(_STATEMENT.search(text))
+    group = []
     for span in spans:
-        value = text[span.start:span.end]
-        if span.type == "КАРТА_СРОК" and _YEAR_FORM.fullmatch(value.strip()):
-            groups.setdefault(re.sub(r"\d", "9", value.strip()), []).append(span)
-    out = set()
-    for group in groups.values():
-        if len(group) < 3:
+        if span.type != "КАРТА_СРОК" or not _MONTH_DAY.fullmatch(text[span.start:span.end].strip()):
             continue
-        starts, tails, columns = set(), [], set()
+        start = text.rfind("\n", 0, span.start) + 1
+        end = text.find("\n", span.end)
+        line = text[start:end if end >= 0 else len(text)]
+        if any(start <= c.end <= span.start and span.start - c.end <= 60 for c in cards) or _CODE_NEAR.search(line):
+            continue
+        group.append(span)
+    out = set()
+    if len(group) >= 3:
+        starts, tails, columns, proof = set(), [], set(), []
         for span in group:
             start = text.rfind("\n", 0, span.start) + 1
             above = text.rfind("\n", 0, max(start - 1, 0)) + 1 if start else start
             end = text.find("\n", span.end)
+            end = end if end >= 0 else len(text)
+            below = text.find("\n", end + 1) if end < len(text) else end
             left = text[max(0, span.start - 70):span.start]
-            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left):
+            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left) or (start and _header_above(text, start)):
                 break
             starts.add(start)
             columns.add(span.start - start)
-            near = text[above:end if end >= 0 else len(text)]
+            near = text[above:end]
             pan = [c for c in cards if above <= c.start and c.end <= span.start]
             tail = text[pan[-1].end - 4:pan[-1].end] if pan else None
             found = _CARD_TAIL.findall(near)
             tails.append(tail or (found[-1] if found else None) or ("card" if _CARD_LINE.search(near) else None))
+            around = text[above:span.start] + " " + text[span.end:below if below >= 0 else len(text)]
+            proof.append(statement or bool(_OPERATION.search(around) or _MONEY.search(around)))
         else:
-            if len(starts) < len(group):
-                continue
-            first = text.rfind("\n", 0, min(s.start for s in group))
-            if any(_EXPIRY_HEADER.search(line) and not re.search(r"\d", line) for line in text[:max(first, 0)].split("\n")):
-                continue
             digits = [t for t in tails if t and t != "card"]
-            if len(digits) >= 2 and len(set(digits)) > len(digits) / 2:
-                continue
-            if all(tails) or len(columns) == 1:
-                out.update(group)
+            card_list = len(digits) >= 2 and len(set(digits)) > len(digits) / 2
+            if len(starts) == len(group) and not card_list and (all(tails) or len(columns) == 1):
+                out.update(span for span, ok in zip(group, proof) if ok)
     return out
 
 
