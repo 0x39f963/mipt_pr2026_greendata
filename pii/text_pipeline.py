@@ -10,7 +10,7 @@ from . import pipeline
 from .contracts import ResourceLoadError, Span
 from .ner.nym import ACCESS, PAYMENT, Nym
 from .role_filters import filter_access, filter_roles, prefer_licence
-from .rules.crypto import yield_to
+from .rules.crypto import place_wallets
 
 
 def additions(text, spans):
@@ -32,9 +32,7 @@ def supplement(text, base, primary, numbers, payment, access):
         fields.extend(module.supplement(text, base, votes))
     result = take(fields, result)
     for module in (login_context, password_context):
-        more = module.supplement(text, base, access)
-        # Поздний шаг добавляет только на свободное место: адрес, занявший место секрета, уступает заранее.
-        result = take(more, yield_to(text, result, more))
+        result = take(module.supplement(text, base, access), result)
     return result
 
 
@@ -87,8 +85,6 @@ class TextPipeline:
         more = [Span(a, b, k, p, "context") for a, b, k, p in ctx.scored(self.context, text)
                 if p >= ctx.THRESHOLD and k not in ctx.EXCLUDED]
         more = filter_roles(text, more)
-        # Классификатор контекста добавляет только на свободное место: адрес уступает его секрету заранее.
-        found = yield_to(text, found, [s for s in more if s.confidence >= .5])
         return take(more, prefer_licence(found, more))
 
     def detect_many(self, texts):
@@ -110,5 +106,6 @@ class TextPipeline:
             found = supplement(text, old, primary, nums, card_votes + bank_votes,
                                login_votes + password_votes)
             found = filter_roles(text, self._context(text, found))
-            result.append(filter_access(text, found) if self.final_access else found)
+            # Последний шаг владеет ответом: он же ставит криптоадрес, только на свободное место.
+            result.append(place_wallets(text, filter_access(text, found)) if self.final_access else found)
         return result

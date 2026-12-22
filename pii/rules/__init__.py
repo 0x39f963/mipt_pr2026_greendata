@@ -4,7 +4,7 @@ import re
 
 from pii.contracts import Span
 
-from . import crypto, fields, finance, identity, layout, network, organizations, wrapped
+from . import fields, finance, identity, layout, network, organizations, wrapped
 from .core import ALLOW_EMAIL, ALLOW_PHONE, BLOCK_ALL, Matches, OTHER, SERVICE, SMS_KEY
 
 
@@ -70,27 +70,4 @@ class RuleDetector:
         # При равном весе явная колонка важнее случайного соседства в тексте.
         scan(matches)
         wrapped.detect(matches)
-        return with_wallets(matches)
-
-
-# Слабые находки правил по одной форме строки, которые проверенный криптоадрес может заменить.
-WALLET_RIVALS = {"ТОКЕН", "ПАРОЛЬ", "ЛОГИН", "ЭСП", "VIN"}
-
-
-def with_wallets(matches):
-    """Криптоадрес занимает только свободное место.
-
-    Подписанные (label) и проверенные (check) находки других правил сохраняются. Адрес с верной
-    суммой заменяет лишь находку токена, пароля или логина, взятую по одной форме строки.
-    """
-    found = matches.result()
-    wallets = [s for s in crypto.find(matches.text)
-               if not (matches.excluded[s.start] and matches.excluded[s.end-1])]
-    wallets = crypto.yield_to(matches.text, wallets, found)
-    if not wallets:
-        return found
-    checked = [w for w in wallets if w.source == crypto.CHECKED]
-    kept = [s for s in found if not (s.type in WALLET_RIVALS and s.source == "format"
-                                     and any(s.start < w.end and w.start < s.end for w in checked))]
-    free = [w for w in wallets if not any(w.start < s.end and s.start < w.end for s in kept)]
-    return sorted(kept + free, key=lambda s: s.start)
+        return matches.result()

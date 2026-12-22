@@ -212,18 +212,6 @@ class SignedRivals(unittest.TestCase):
         self.assertEqual(esp(f"Wallet: {upper}"), [(upper, SHAPED)])
         self.assertEqual(esp(f"Ссылка:\n{upper}"), [])
 
-    def test_weak_rule_token_replaced(self):
-        # Токен правил только по форме (без подписи) уступает адресу с верной суммой.
-        from pii.rules import Matches, with_wallets
-        text = f"отправлено {BTC} вчера"
-        m = Matches(text)
-        a = text.index(BTC)
-        m.add("ТОКЕН", (a, a + len(BTC)), 2)
-        self.assertEqual([(s.type, s.source) for s in with_wallets(m)], [("ЭСП", CHECKED)])
-        m = Matches(text)
-        m.add("ТОКЕН", (a, a + len(BTC)), 4)
-        self.assertEqual([(s.type, s.source) for s in with_wallets(m)], [("ТОКЕН", "label")])
-
 
 T = "1LFZchdubioquSR2QbFsrrwhrtQyAFWP7Q"  # как B, но с неверной суммой
 
@@ -245,6 +233,17 @@ class ContextSecrets(unittest.TestCase):
         ("API k\u0435\u0443: " + T + "    Перевод", T),  # «kеу» с кириллическими е и у
         (f"sk-live-{B}", "sk-live-" + B),
     ]
+    # Третий раунд критика: тип и полные границы как в базе, адреса нет.
+    S2C = [
+        f"Passphrase: {B}!z9",
+        f"Wallet passphrase: {T}!x",
+        f"Logged in as alice-{B}",
+        f"{B} is used as the API key for wallet",
+        f"Сервис    Токен доступа\nWallet    {T}",
+        f"Токен для входа\n• {T}    Перевод",
+        f"Т\u043eкен: {T}    Перевод".replace("\u043e", "o"),  # латинская o в «Тoкен»
+        f"Wallet API credential: /{T}",
+    ]
 
     @classmethod
     def setUpClass(cls):
@@ -257,11 +256,22 @@ class ContextSecrets(unittest.TestCase):
         cls.tp = TextPipeline.__new__(TextPipeline)
         cls.tp.context = load_weights(weights)
 
-    def run_text(self, text):
+    def base(self, text):
+        """Путь TextPipeline без тяжёлых моделей: правила и сведение, supplement, контекст, фильтры."""
         from pii import pipeline
-        from pii.role_filters import filter_roles
-        found = pipeline._finalize(text, RuleDetector().detect(text))
-        return [(s.type, text[s.start:s.end]) for s in filter_roles(text, self.tp._context(text, found))]
+        from pii.role_filters import filter_access, filter_roles
+        from pii.text_pipeline import supplement
+        base = pipeline._finalize(text, RuleDetector().detect(text))
+        found = supplement(text, base, base, [], [], [])
+        return filter_access(text, filter_roles(text, self.tp._context(text, found)))
+
+    def run_text(self, text):
+        from pii.rules.crypto import place_wallets
+        before = self.base(text)
+        after = place_wallets(text, before)
+        # Прежний ответ сохраняется целиком: адрес только добавляется на свободное место.
+        self.assertEqual([s for s in after if s in before], before)
+        return [(s.type, text[s.start:s.end]) for s in after]
 
     def test_context_token_kept_whole(self):
         for text, value in self.CASES:
@@ -270,8 +280,20 @@ class ContextSecrets(unittest.TestCase):
                 self.assertIn(("ТОКЕН", value), out)
                 self.assertFalse([v for k, v in out if k == "ЭСП"])
 
-    def test_real_wallets_still_found(self):
-        self.assertIn(("ЭСП", B), self.run_text(f"Кошелёк для перевода: {B}"))
+    def test_s2c_cases_equal_base(self):
+        for text in self.S2C:
+            with self.subTest(text=text[:24]):
+                before = [(s.type, text[s.start:s.end]) for s in self.base(text)]
+                self.assertEqual(self.run_text(text), before)
+                self.assertEqual(find(text), [])  # роль секрета или логина названа в строке
+
+    def test_wallet_never_overlaps_answer(self):
+        # Классификатор контекста ставит ТОКЕН и на настоящий адрес: адрес уступает и такой догадке.
+        for text in (f"Кошелёк для перевода: {B}", f"Отправьте на {B} до пятницы", f"Перевод на кошелёк {H}"):
+            with self.subTest(text=text[:20]):
+                out = self.run_text(text)
+                kinds = [k for k, v in out if v in (B, H)]
+                self.assertEqual(len(kinds), 1)  # ровно одна находка на значении, без пересечений
         self.assertIn(("ЭСП", H), self.run_text(f"Перевод на кошелёк {H}"))
 
 
@@ -290,22 +312,15 @@ class RoleAndBounds(unittest.TestCase):
         self.assertEqual(esp(f"Email  address: {H}"), [])
         self.assertEqual(esp(f"Wallet:\n{H}"), [(H, SHAPED)])
 
-    def test_wallet_yields_to_longer_secret(self):
-        from pii.rules.crypto import yield_to
-        text = f"sk-live-{B}"
-        wallet = Span(8, len(text), "ЭСП", .97, CHECKED)
-        for source in ("context", "model:fastino", "format", "label"):
-            token = Span(0, len(text), "ТОКЕН", .5, source)
-            self.assertEqual(yield_to(text, [wallet, token]), [token])
-            self.assertEqual(resolve(yield_to(text, [wallet, token])), [token])
-        # Частичное пересечение с буквами снаружи — тоже уступает.
-        part = Span(0, 12, "ПАРОЛЬ", .5, "model:nym")
-        self.assertEqual(yield_to(text, [wallet, part]), [part])
-        # Кавычка или запятая за границей адреса частью секрета не считается.
-        text = f'"{B}",'
-        wallet = Span(1, 1 + len(B), "ЭСП", .97, CHECKED)
-        token = Span(0, len(text), "ТОКЕН", .9, "context")
-        self.assertEqual(yield_to(text, [wallet, token]), [wallet, token])
+    def test_s2c_role_words(self):
+        for text in (f"Passphrase: {B}!z9", f"Logged in as alice-{B}", f"{B} is used as the API key for wallet",
+                     f"Сервис    Токен доступа\nWallet    {T}", f"Токен для входа\n• {T}    Перевод",
+                     f"Тoкен: {T}    Перевод", f"Wallet API credential: /{T}", f"Username: {B}"):
+            with self.subTest(text=text[:24]):
+                self.assertEqual(find(text), [])
+
+    def test_independent_columns_no_key_cell(self):
+        self.assertEqual(esp(f"| Action   | File ID |\n| Transfer | {H}       |"), [])
 
 
 class CaptionsWithoutColon(unittest.TestCase):
@@ -330,28 +345,23 @@ class CaptionsWithoutColon(unittest.TestCase):
         self.assertEqual(esp(f"Идент. электр. средств. плат. получателя: {H}"), [(H, SHAPED)])
 
 
-class Resolution(unittest.TestCase):
-    """Сведение по штатным весам: проверенный адрес 3,97, форма 2,90, модель до 2,00, подпись 4,99."""
+class Placement(unittest.TestCase):
+    """place_wallets — последний шаг: адрес не пересекается ни с одной находкой ответа."""
 
-    def test_wallet_beats_model_guess(self):
-        a = 10
-        wallet = Span(a, a + len(BTC), "ЭСП", .97, CHECKED)
-        shaped = Span(a, a + len(BTC), "ЭСП", .9, SHAPED)
-        token = Span(a, a + len(BTC) + 1, "ТОКЕН", .99, "model:fastino")
-        self.assertEqual(resolve([wallet, token]), [wallet])
-        self.assertEqual(resolve([shaped, token]), [shaped])
-        self.assertEqual(resolve([token]), [token])
+    def test_free_place_only(self):
+        from pii.rules.crypto import place_wallets
+        text = f"Отправьте на {BTC} до пятницы"
+        a = text.index(BTC)
+        self.assertEqual([(s.type, s.source) for s in place_wallets(text, [])], [("ЭСП", CHECKED)])
+        for other in (Span(a, a + len(BTC), "ТОКЕН", .5, "context"),
+                      Span(a - 3, a + 5, "ИМЯ", .5, "model:rubert"),
+                      Span(0, len(text), "URL", .9, "label")):
+            with self.subTest(other=other.type):
+                self.assertEqual(place_wallets(text, [other]), [other])
 
-    def test_signed_password_beats_wallet(self):
-        a = 10
-        wallet = Span(a, a + len(BTC), "ЭСП", .97, CHECKED)
-        password = Span(a, a + len(BTC) + 3, "ПАРОЛЬ", .99, "label")
-        self.assertEqual(resolve([wallet, password]), [password])
-
-    def test_url_keeps_container(self):
-        wallet = Span(29, 71, "ЭСП", .97, CHECKED)
-        url = Span(0, 71, "URL", .99, "label")
-        self.assertEqual(resolve([url, wallet]), [url])
+    def test_excluded_zone(self):
+        from pii.rules.crypto import place_wallets
+        self.assertEqual(place_wallets(f"Номер заказа: {BTC}", []), [])
 
 
 if __name__ == "__main__":

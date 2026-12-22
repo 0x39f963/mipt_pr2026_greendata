@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from pii import pipeline, predict_text  # noqa: F401 (функция того же имени, что в примере заказчика)
 from pii.contracts import ResourceLoadError
 from pii.labels import CLASS_TO_CATEGORY
+from pii.rules.crypto import place_wallets
 
 IMAGE_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg"}
 
@@ -423,6 +424,8 @@ def _images(files, reader, detectors, failures, warnings, strict, page_search=No
                                 raise
                             except Exception:
                                 warnings["добавления в ячейках не выполнены"] += 1
+                        # Криптоадрес ставится после всех добавлений и только на свободное место.
+                        spans = place_wallets(page.text, spans)
                         placed = [pipeline.project(s, page) for s in spans]
                     lost += sum(not group for group in placed)
                     ents = [{"bbox": box_coordinates(b), **entity(b.type, b.confidence)}

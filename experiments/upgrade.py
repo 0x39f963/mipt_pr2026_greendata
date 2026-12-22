@@ -7,6 +7,7 @@ from pathlib import Path
 from pii.contracts import ResourceLoadError, Span
 from pii.labels import CLASSES
 from pii.role_filters import filter_access, filter_expiry, filter_roles
+from pii.rules.crypto import place_wallets
 from experiments import (accepted_chain, audit_r18, audit_updates, geo_bounds,
                          m1_runtime, salary_rule_k, tc_rules, team_updates)
 from experiments import (bank_roles, captions, contact_fields, dialogue,
@@ -459,7 +460,9 @@ class Upgraded:
                       for text, found in zip(texts, result, strict=True)]
         if self.m1_detector is not None:
             result = self.m1_detector.apply_many(texts, result)
-        return [filter_access(t, filter_expiry(t, filter_roles(t, row))) for t, row in zip(texts, result, strict=True)]
+        # Криптоадрес ставится после всех шагов и только на свободное место (pii.rules.crypto).
+        return [place_wallets(t, filter_access(t, filter_expiry(t, filter_roles(t, row))))
+                for t, row in zip(texts, result, strict=True)]
 
 
 def _path(name, default):
