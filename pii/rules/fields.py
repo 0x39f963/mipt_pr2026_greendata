@@ -39,8 +39,23 @@ EMPTY = re.compile(r"null|none|empty|true|false|redacted|changeme|placeholder|[*
 COOKIE = re.compile(r"""(?<![\w.-])([\w.-]{1,64})=([^\s"';,<>«»]{1,1024})""")
 SESSION = re.compile(r"(?:session_?id|session|sessid|sid|jsessionid|phpsessid|asp\.net_sessionid|"
                      r"csrf_?token|auth_token|remember_token|connect\.sid|_ga|_gid|_ym_uid|_fbp|__(?:Host|Secure)-.+)", re.I)
-HEADER = re.compile(r"\b(?:set-)?cookie\s*[:=]", re.I)
 ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly"}
+# Идентификатор сессии в журнале — COOKIE (решение владельца): sid, auth.sid, PHPSESSID, ASPSESSIONID…,
+# laravel_session. Имя с частью token/key/secret остается токеном, cookie_* — держатель пары.
+SESSION_NAME = re.compile(r"sess|(?:^|[._-])sid(?:$|[._-])", re.I)
+NOT_SESSION = re.compile(r"(?:^|[._-])(?:token|key|secret|cookie)(?:$|[._-])", re.I)
+# uid в cookie и журналах веба — идентификатор пользователя; числовой uid=1000 — учетная запись ОС.
+USER_ID = re.compile(r"uid|yandexuid|_ym_uid", re.I)
+# Слово cookie или куки слева на строке: «Set-Cookie:», «http cookie», ключ «probe_cookie_value:».
+COOKIE_WORD = re.compile(r"cookie|кук(?:и|ис)", re.I)
+RFC_TAIL = re.compile(r"[ \t]*;[ \t]*(?:path|domain|expires|max-age|samesite|secure|httponly)\b", re.I)
+# Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов.
+NOT_ID_PART = frozenset((
+    "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
+    "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
+    "transaction etag hash nonce version build").split())
+INNER = re.compile(r"([A-Za-z_][\w.-]{0,63})=([^=].*)", re.S)
+
 AMOUNT = r"(?:\d{1,3}(?:[ \u00a0\u202f,]\d{3}){1,3}|\d{1,10})(?:[.,]\d{1,2})?"
 PAY = r"(?:оклад\w*|зарплат\w*|заработн\w* плат\w*|з/п|salary|wages?|compensation)(?: сотрудника)?"
 SALARY = re.compile(
@@ -163,6 +178,41 @@ def countries(out):
         out.add("СТРАНА", value.span(), 4)
 
 
+def name_parts(name):
+    return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+
+
+def session_name(name):
+    return bool(SESSION_NAME.search(name)) and not NOT_SESSION.search(name)
+
+
+def cookie_pair(text, m, line):
+    """Границы пары COOKIE для совпадения m или None. Пара целиком — имя=значение, как в определении."""
+    a, name, value = m.start(), m[1], m[2]
+    # «Cookie=uid=…», «portal_sid=JSESSIONID=…»: внешнее имя — держатель, cookie — внутренняя пара.
+    inner = INNER.fullmatch(value)
+    if inner and re.search(r"[A-Za-z]", inner[1]):
+        a, name, value = a + len(name) + 1, inner[1], inner[2]
+    value = value.rstrip(".)]}")
+    if (len(value) < 6 or EMPTY.fullmatch(value) or name.lower() in ATTRIBUTES or not re.search(r"[A-Za-z]", name)
+            or value[0] in "$%{<"):
+        return None
+    if NOT_ID_PART.intersection(name_parts(name)):
+        return None
+    end = a + len(name) + 1 + len(value)
+    context = COOKIE_WORD.search(line) or RFC_TAIL.match(text, end)
+    id_like = any(c.isdigit() for c in value) or len(value) >= 16
+    if context and (session_name(name) or SESSION.fullmatch(name) or id_like):
+        return a, end
+    if session_name(name) and not (value.isalpha() and value.islower()):
+        return a, end
+    if SESSION.fullmatch(name):
+        return a, end
+    if USER_ID.fullmatch(name) and len(value) >= 8 and id_like and not value.isdigit():
+        return a, end
+    return None
+
+
 def detect(out: Matches):
     countries(out)
     text = out.text
@@ -223,12 +273,9 @@ def detect(out: Matches):
     for m in COOKIE.finditer(text):
         if text[max(0, m.start()-1):m.start()] in ("?", "&"):
             continue
-        if len(m[2]) < 6 or EMPTY.fullmatch(m[2]) or m[1].lower() in ATTRIBUTES:
-            continue
         line = out.left(m.start()).split("\n")[-1]
-        if SESSION.fullmatch(m[1]) or HEADER.search(line):
-            end = m.start() + len(m[0].rstrip(".)]}"))
-            out.add("COOKIE", (m.start(), end), 4)
+        if bounds := cookie_pair(text, m, line):
+            out.add("COOKIE", bounds, 4)
     for m in AS_USER.finditer(text):
         if re.search(r"[._]", m[1]) and not EMPTY.fullmatch(m[1]):
             out.add("ЛОГИН", m.span(1), 4)
