@@ -5,6 +5,7 @@ import re
 from pii.contracts import Span
 
 from . import fields, finance, identity, layout, network, organizations, wrapped
+from . import formats
 from .core import ALLOW_EMAIL, ALLOW_PHONE, BLOCK_ALL, Matches, OTHER, SERVICE, SMS_KEY
 
 
@@ -70,4 +71,5 @@ class RuleDetector:
         # При равном весе явная колонка важнее случайного соседства в тексте.
         scan(matches)
         wrapped.detect(matches)
-        return matches.result()
+        # Новые записи значений занимают только место, свободное от прежних правил.
+        return formats.extend(matches, matches.result())
