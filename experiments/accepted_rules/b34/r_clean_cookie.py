@@ -84,23 +84,34 @@ _STANDALONE_COOKIE_KEY_RE = re.compile(
     re.I,
 )
 
-# Идентификатор сессии (решение владельца: в журнале это COOKIE): sid, auth.sid, PHPSESSID, ASPSESSIONID…
-_SESSION_NAME_RE = re.compile(r"sess|(?:^|[._-])sid(?:$|[._-])", re.I)
-_NOT_SESSION_RE = re.compile(r"(?:^|[._-])(?:token|key|secret|cookie)(?:$|[._-])", re.I)
-# Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов
+# Идентификатор сессии (решение владельца: в журнале это COOKIE): части sid, sess, session, sessid, sessionid
+# (auth.sid, laravel_session) или семейство PHPSESSID/JSESSIONID/ASPSESSIONID…
+_SESSION_PARTS = frozenset("sid sess session sessid sessionid".split())
+_SESSION_FAMILY_RE = re.compile(r"[a-z]{0,8}sess(?:ion)?id[a-z]{0,12}", re.I)
+_NOT_SESSION_PARTS = frozenset((
+    "token key secret cookie timeout ttl duration expires expiry lifetime length count state status start end "
+    "time name store").split())
+# Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов.
+# Для имени сессии (session_hash, session_nonce) не применяются.
 _NOT_ID_PARTS = frozenset((
     "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
     "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
     "transaction etag hash nonce version build").split())
 
 
+def _name_parts(key: str) -> list[str]:
+    return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_]+", key)]
+
+
 def _session_key(key: str) -> bool:
-    return bool(_SESSION_NAME_RE.search(key)) and not _NOT_SESSION_RE.search(key)
+    parts = _name_parts(key)
+    if _NOT_SESSION_PARTS.intersection(parts):
+        return False
+    return bool(_SESSION_PARTS.intersection(parts)) or bool(_SESSION_FAMILY_RE.fullmatch(key))
 
 
 def _not_identifying(key: str) -> bool:
-    parts = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", key)
-    return bool(_NOT_ID_PARTS.intersection(w.lower() for w in parts))
+    return not _session_key(key) and bool(_NOT_ID_PARTS.intersection(_name_parts(key)))
 
 
 # Шаблоны технических значений, которые не являются cookie

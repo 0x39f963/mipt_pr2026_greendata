@@ -14,7 +14,7 @@ KEYS = {
               rf"{ENV_PREFIX}(?:user|login){ENV_ASSIGN}|"
               r"уч[её]тн(?:ая запись|ой записью|ой записи|ую запись)|аккаунт(?:а|ом)?|уч[её]тк(?:а|и|ой)"),
     "ПАРОЛЬ": rf"пароль|(?:db_|user_)?password|passwd|pwd|{ENV_PREFIX}pass(?:word)?{ENV_ASSIGN}",
-    "ТОКЕН": r"bearer|токен|token|(?:access|refresh|session)[ _-]?token|api[ _-]?key|api[ _-]?ключ|ключ доступа(?: к \w+)?",
+    "ТОКЕН": r"bearer|токен|token|(?:access|refresh|session)[ _-]?token|session[ _-]?key|api[ _-]?key|api[ _-]?ключ|ключ доступа(?: к \w+)?",
 }
 KEY = re.compile(r"""(?<!\w)(?:""" + "|".join(f"({v})" for v in KEYS.values()) +
                  r""")(?!\w)["']?(?:\s{0,6}[:=—-]\s{0,6}|\s{1,5})(["'«]?)""", re.I)
@@ -40,21 +40,40 @@ COOKIE = re.compile(r"""(?<![\w.-])([\w.-]{1,64})=([^\s"';,<>«»]{1,1024})""")
 SESSION = re.compile(r"(?:session_?id|session|sessid|sid|jsessionid|phpsessid|asp\.net_sessionid|"
                      r"csrf_?token|auth_token|remember_token|connect\.sid|_ga|_gid|_ym_uid|_fbp|__(?:Host|Secure)-.+)", re.I)
 ATTRIBUTES = {"path", "domain", "expires", "max-age", "samesite", "secure", "httponly"}
-# Идентификатор сессии в журнале — COOKIE (решение владельца): sid, auth.sid, PHPSESSID, ASPSESSIONID…,
-# laravel_session. Имя с частью token/key/secret остается токеном, cookie_* — держатель пары.
-SESSION_NAME = re.compile(r"sess|(?:^|[._-])sid(?:$|[._-])", re.I)
-NOT_SESSION = re.compile(r"(?:^|[._-])(?:token|key|secret|cookie)(?:$|[._-])", re.I)
-# uid в cookie и журналах веба — идентификатор пользователя; числовой uid=1000 — учетная запись ОС.
+# Идентификатор сессии в журнале — COOKIE (решение владельца). Имя сессии — по частям имени
+# (sid, sess, session, sessid, sessionid: auth.sid, laravel_session) или семейству PHPSESSID/JSESSIONID/ASPSESSIONID…
+SESSION_PARTS = frozenset("sid sess session sessid sessionid".split())
+SESSION_FAMILY = re.compile(r"[a-z]{0,8}sess(?:ion)?id[a-z]{0,12}", re.I)
+# Части, с которыми имя описывает не идентификатор сессии: токен, ключ, срок, счетчик.
+NOT_SESSION_PARTS = frozenset((
+    "token key secret cookie timeout ttl duration expires expiry lifetime length count state status start end "
+    "time name store").split())
+# Имена других типов ПДн: слово cookie рядом не делает их COOKIE. Токен с атрибутами RFC или в явном
+# заголовке Cookie остается cookie (так размечен Д1: «HTTP Cookie: jwt_token=…; Path=/»).
+OTHER_NAME_PARTS = frozenset((
+    "salary oklad zarplata wage wages pay password passwd pwd pass passphrase login username "
+    "email mail phone tel card pan cvv cvc pin inn snils passport iban bic swift").split())
+TOKEN_NAME_PARTS = frozenset("token secret apikey jwt".split())
+OTHER_NAME = re.compile(r"оклад|зарплат|парол|логин|токен|почт|телефон", re.I)
+# uid в cookie и журналах веба — идентификатор пользователя; uid=1000 — учетная запись ОС.
 USER_ID = re.compile(r"uid|yandexuid|_ym_uid", re.I)
-# Слово cookie или куки слева на строке: «Set-Cookie:», «http cookie», ключ «probe_cookie_value:».
+# Явный заголовок: «Cookie:», «Set-Cookie:», ("Set-Cookie", "…"), {"Cookie": "…"}; дальше только пары через «;».
+HEADER = re.compile(r"""(?:set-)?cookies?["'`]?\s*(?:[:=]|,)\s*["'`]?""", re.I)
+HEADER_LIST = re.compile(r"""(?:[^\s;=,"'`|]+=[^\s;,"'`|]*\s*;\s*)*""")
+# Слабое упоминание cookie или «куки» действует только в пределах своей фразы и поля.
 COOKIE_WORD = re.compile(r"cookie|кук(?:и|ис)", re.I)
+CLAUSE_END = re.compile(r"[.!?]\s|[|;:\t]|\s[—–-]\s")
+WEB = re.compile(r"cookie|кук|https?://|\b(?:GET|POST|PUT|DELETE)\b|http|session|сесси|браузер|browser|корзин|cart",
+                 re.I)
 RFC_TAIL = re.compile(r"[ \t]*;[ \t]*(?:path|domain|expires|max-age|samesite|secure|httponly)\b", re.I)
 # Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов.
+# Для имени сессии (session_hash, session_nonce) не применяются.
 NOT_ID_PART = frozenset((
     "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
     "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
     "transaction etag hash nonce version build").split())
-INNER = re.compile(r"([A-Za-z_][\w.-]{0,63})=([^=].*)", re.S)
+INNER = re.compile(r"([^\W\d][\w.-]{0,63})=([^=].*)", re.S)
+PLACEHOLDER = re.compile(r"[$<{]|%(?![0-9A-Fa-f]{2})")
 
 AMOUNT = r"(?:\d{1,3}(?:[ \u00a0\u202f,]\d{3}){1,3}|\d{1,10})(?:[.,]\d{1,2})?"
 PAY = r"(?:оклад\w*|зарплат\w*|заработн\w* плат\w*|з/п|salary|wages?|compensation)(?: сотрудника)?"
@@ -179,36 +198,73 @@ def countries(out):
 
 
 def name_parts(name):
-    return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+    return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_]+", name)]
 
 
 def session_name(name):
-    return bool(SESSION_NAME.search(name)) and not NOT_SESSION.search(name)
+    parts = name_parts(name)
+    if NOT_SESSION_PARTS.intersection(parts):
+        return False
+    return bool(SESSION_PARTS.intersection(parts)) or bool(SESSION_FAMILY.fullmatch(name))
+
+
+def other_type_name(name):
+    return bool(OTHER_NAME_PARTS.intersection(name_parts(name)) or OTHER_NAME.search(name))
+
+
+def known_cookie(name):
+    return session_name(name) or bool(SESSION.fullmatch(name)) or bool(USER_ID.fullmatch(name))
+
+
+def stop_name(name):
+    return not session_name(name) and bool(NOT_ID_PART.intersection(name_parts(name)))
+
+
+def cookie_context(text, start, end, line):
+    """'header' — пара в явном заголовке Cookie или с атрибутами RFC, 'word' — в одной фразе со словом cookie."""
+    if RFC_TAIL.match(text, end):
+        return "header"
+    for h in reversed(list(HEADER.finditer(line))):
+        if HEADER_LIST.fullmatch(line[h.end():]):
+            return "header"
+    w = list(COOKIE_WORD.finditer(line))
+    if w and not CLAUSE_END.search(line[w[-1].end():]) and len(line) - w[-1].end() <= 60:
+        return "word"
+    return None
 
 
 def cookie_pair(text, m, line):
     """Границы пары COOKIE для совпадения m или None. Пара целиком — имя=значение, как в определении."""
     a, name, value = m.start(), m[1], m[2]
-    # «Cookie=uid=…», «portal_sid=JSESSIONID=…»: внешнее имя — держатель, cookie — внутренняя пара.
+    # «Cookie=uid=…», «portal_sid=JSESSIONID=…»: внешнее имя держит известную cookie, она и есть пара.
+    # Служебный держатель (view_mode=, request_id=) допускается только в явном заголовке Cookie.
     inner = INNER.fullmatch(value)
-    if inner and re.search(r"[A-Za-z]", inner[1]):
-        a, name, value = a + len(name) + 1, inner[1], inner[2]
-    value = value.rstrip(".)]}")
-    if (len(value) < 6 or EMPTY.fullmatch(value) or name.lower() in ATTRIBUTES or not re.search(r"[A-Za-z]", name)
-            or value[0] in "$%{<"):
+    if inner and known_cookie(inner[1]):
+        b = a + len(name) + 1 + len(inner[1]) + 1 + len(inner[2].rstrip(".)]}"))
+        if not stop_name(name) or cookie_context(text, a, b, line) == "header":
+            a, name, value = a + len(name) + 1, inner[1], inner[2]
+    if stop_name(name):
         return None
-    if NOT_ID_PART.intersection(name_parts(name)):
+    value = value.rstrip(".)]}")
+    if (len(value) < 6 or EMPTY.fullmatch(value) or name.lower() in ATTRIBUTES
+            or not any(c.isalpha() for c in name) or PLACEHOLDER.match(value)):
+        return None
+    if stop_name(name) or other_type_name(name) and not SESSION.fullmatch(name):
         return None
     end = a + len(name) + 1 + len(value)
-    context = COOKIE_WORD.search(line) or RFC_TAIL.match(text, end)
-    id_like = any(c.isdigit() for c in value) or len(value) >= 16
-    if context and (session_name(name) or SESSION.fullmatch(name) or id_like):
+    context = cookie_context(text, a, end, line)
+    if TOKEN_NAME_PARTS.intersection(name_parts(name)) and not SESSION.fullmatch(name) and context != "header":
+        return None
+    letters, digits = any(c.isalpha() for c in value), any(c.isdigit() for c in value)
+    if context == "header":
+        return a, end
+    if context == "word" and (known_cookie(name) or digits):
         return a, end
     if session_name(name) and not (value.isalpha() and value.islower()):
         return a, end
     if SESSION.fullmatch(name):
         return a, end
-    if USER_ID.fullmatch(name) and len(value) >= 8 and id_like and not value.isdigit():
+    if USER_ID.fullmatch(name) and len(value) >= 8 and letters and digits and WEB.search(line + text[end:end + 80]):
         return a, end
     return None
 
