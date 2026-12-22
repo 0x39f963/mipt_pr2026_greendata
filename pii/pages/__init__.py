@@ -184,6 +184,8 @@ def _orient(page, orientation, angle=0):
     width, height = page.width, page.height
     if bool(angle % 180) != (orientation >= 5):
         page.width, page.height = page.height, page.width
+        # Высота рамки страницы здесь не высота строки: поправка рамок OCR не применяется.
+        page.axes_swapped = not page.axes_swapped
     for i, glyph in enumerate(page.glyphs):
         if glyph:
             l, t, r, b = _turn(glyph.bbox, width, height, -angle % 360)

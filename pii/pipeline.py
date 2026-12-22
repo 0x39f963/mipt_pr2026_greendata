@@ -228,8 +228,10 @@ def project(span: Span, page: Page) -> list[Box]:
         x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
         # Рамки из OCR по замерам ниже эталона по метрикам шрифта. Символы
-        # текстового слоя PDF и смешанные строки оставляем как есть.
-        if (top or bottom) and all(g.source == "ocr" for g in glyphs):
+        # текстового слоя PDF и значения со смешанными источниками оставляем
+        # как есть. На повёрнутой на 90/270° странице ось строки другая, там
+        # поправку не измеряли и не применяем.
+        if (top or bottom) and not page.axes_swapped and all(g.source == "ocr" for g in glyphs):
             h = y2 - y1
             y1, y2 = y1 - top * h, y2 + bottom * h
         x1, y1 = max(0.0, x1), max(0.0, y1)

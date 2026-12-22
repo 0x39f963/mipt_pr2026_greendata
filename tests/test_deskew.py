@@ -477,8 +477,9 @@ def test_optional_ocr_typeerror_does_not_flip_gpu_and_next_page_stays_on_gpu(mon
 
 
 @pytest.mark.parametrize("angle_cw", [-20.0, -15.0, -7.0, -3.0, 3.0, 7.0, 15.0, 20.0])
-def test_unproject_box_and_span_roundtrip(angle_cw: float):
+def test_unproject_box_and_span_roundtrip(angle_cw: float, monkeypatch: pytest.MonkeyPatch):
     """Точный обратный пересчёт 4 углов (вкл. края и клин вне листа) и pipeline.project."""
+    monkeypatch.delenv("PII_OCR_BOX_PAD", raising=False)
     w_orig, h_orig = 901, 1201
     orig_l, orig_t, orig_r, orig_b = 180.0, 420.0, 540.0, 452.0
 
@@ -535,9 +536,15 @@ def test_unproject_box_and_span_roundtrip(angle_cw: float):
         assert abs(got - exp) < 1e-5
 
 
+@pytest.mark.parametrize("pad", [None, "0.02,0.02"])
 @pytest.mark.parametrize("exif_orient", [3, 6, 8])
-def test_exif_plus_tilt_exact_pixel_coordinates(exif_orient: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """EXIF 3/6/8 + наклон 7° -> точные координаты до 1 px в исходном JPEG."""
+def test_exif_plus_tilt_exact_pixel_coordinates(exif_orient: int, pad, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """EXIF 3/6/8 + наклон 7° -> точные координаты до 1 px в исходном JPEG.
+    С поправкой рамок OCR: EXIF 6/8 меняют оси, рамка та же; EXIF 3 оси не меняет, рамка растёт."""
+    if pad is None:
+        monkeypatch.delenv("PII_OCR_BOX_PAD", raising=False)
+    else:
+        monkeypatch.setenv("PII_OCR_BOX_PAD", pad)
     monkeypatch.setenv("PII_DESKEW", "1")
     monkeypatch.setenv("PII_DESKEW_MAX_HALF_DIFF", "0")
     monkeypatch.setattr("pii.pages.fit_ocr_lines", lambda page, pixels, before_refinement=None: None)
@@ -604,6 +611,11 @@ def test_exif_plus_tilt_exact_pixel_coordinates(exif_orient: int, tmp_path: Path
     idx = page.text.index("ТЕСТ012345ДЛИННАЯСТР")
     boxes = pipeline.project(Span(idx, idx + 20, "ИНН_ФЛ", 0.99), page)
     assert len(boxes) == 1
+    assert page.axes_swapped is (exif_orient in (6, 8))
+    if pad and exif_orient == 3:
+        # Поворот на 180° оси не меняет: строка горизонтальна, рамка выше и ниже на 2 % высоты.
+        h = exp_raw[3] - exp_raw[1]
+        exp_raw = (exp_raw[0], exp_raw[1] - 0.02 * h, exp_raw[2], exp_raw[3] + 0.02 * h)
     for got, exp in zip(boxes[0].bbox, exp_raw):
         assert abs(got - exp) <= 1.0, f"exif={exif_orient} got={boxes[0].bbox} exp={exp_raw}"
 
@@ -611,6 +623,7 @@ def test_exif_plus_tilt_exact_pixel_coordinates(exif_orient: int, tmp_path: Path
 @pytest.mark.parametrize("pdf_rot", [90, 270])
 def test_pdf_scan_rotate_plus_tilt_exact_coordinates(pdf_rot: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """PDF-скан с /Rotate 90/270 + наклон 7° -> точные координаты при 150 DPI."""
+    monkeypatch.delenv("PII_OCR_BOX_PAD", raising=False)
     monkeypatch.setenv("PII_DESKEW", "1")
     monkeypatch.setenv("PII_DESKEW_MAX_HALF_DIFF", "0")
     monkeypatch.setattr("pii.pages.fit_ocr_lines", lambda page, pixels, before_refinement=None: None)
@@ -660,9 +673,15 @@ def test_pdf_scan_rotate_plus_tilt_exact_coordinates(pdf_rot: int, tmp_path: Pat
         assert abs(got - exp) <= 1.5, f"pdf_rot={pdf_rot} got={boxes[0].bbox} exp={exp_box}"
 
 
+@pytest.mark.parametrize("pad", [None, "0.02,0.02"])
 @pytest.mark.parametrize("rot_turn", [90, 270])
-def test_scan_quarter_turn_plus_tilt_exact_coordinates(rot_turn: int, monkeypatch: pytest.MonkeyPatch):
-    """Дополнительный поворот 90/270° в read_oriented + наклон 8° -> точные координаты <= 1 px."""
+def test_scan_quarter_turn_plus_tilt_exact_coordinates(rot_turn: int, pad, monkeypatch: pytest.MonkeyPatch):
+    """Дополнительный поворот 90/270° в read_oriented + наклон 8° -> точные координаты <= 1 px.
+    Поправка рамок OCR на повёрнутой странице не применяется: рамка та же и с флагом."""
+    if pad is None:
+        monkeypatch.delenv("PII_OCR_BOX_PAD", raising=False)
+    else:
+        monkeypatch.setenv("PII_OCR_BOX_PAD", pad)
     monkeypatch.setenv("PII_DESKEW", "1")
     monkeypatch.setenv("PII_DESKEW_MAX_HALF_DIFF", "0")
     monkeypatch.setattr("pii.pages.fit_ocr_lines", lambda page, pixels, before_refinement=None: None)
@@ -729,6 +748,7 @@ def test_scan_quarter_turn_plus_tilt_exact_coordinates(rot_turn: int, monkeypatc
     assert len(boxes) == 1
     for got, exp in zip(boxes[0].bbox, exp_in):
         assert abs(got - exp) <= 1.0, f"rot={rot_turn} got={boxes[0].bbox} exp={exp_in}"
+    assert page.axes_swapped is True
 
 
 def test_native_pdf_not_touched_by_deskew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -800,6 +820,7 @@ def test_halves_low_conf_telemetry_recorded(monkeypatch: pytest.MonkeyPatch):
 
 def test_downscaled_large_raster_plus_tilt_exact_coordinates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Растр > 6M px (уменьшение в read_image) + наклон 7° -> точные координаты до 1.5 px."""
+    monkeypatch.delenv("PII_OCR_BOX_PAD", raising=False)
     monkeypatch.setenv("PII_DESKEW", "1")
     monkeypatch.setenv("PII_DESKEW_MAX_HALF_DIFF", "0")
     monkeypatch.setattr("pii.pages.fit_ocr_lines", lambda page, pixels, before_refinement=None: None)

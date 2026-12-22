@@ -51,6 +51,7 @@ class Page:
     height: int
     text: str = ""
     glyphs: list[Glyph | None] = field(default_factory=list)  # по одному на символ text
+    axes_swapped: bool = False  # после обратного поворота на 90/270° строки идут вдоль оси y
 
     def __post_init__(self) -> None:
         if type(self.page) is not int or self.page < 0:
