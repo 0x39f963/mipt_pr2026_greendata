@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from bisect import bisect_right
 from contextlib import contextmanager
@@ -200,16 +201,37 @@ def detect(text: str, detectors: Sequence[Detector]) -> list[Span]:
     return detect_many([text], detectors)[0]
 
 
+def ocr_box_pad() -> tuple[float, float]:
+    """PII_OCR_BOX_PAD="верх,низ" в долях высоты рамки строки из OCR; пусто или ошибка: без поправки."""
+    raw = os.environ.get("PII_OCR_BOX_PAD", "").strip()
+    if not raw:
+        return 0.0, 0.0
+    try:
+        top, bottom = (float(x) for x in raw.split(","))
+    except ValueError:
+        return 0.0, 0.0
+    if not (0 <= top <= 0.2 and 0 <= bottom <= 0.2):
+        return 0.0, 0.0
+    return top, bottom
+
+
 def project(span: Span, page: Page) -> list[Box]:
     """Значение на нескольких строках дает отдельную рамку на каждую строку."""
     lines: dict[tuple[int, int], list] = {}
     for g in page.glyphs[span.start : span.end]:
         if g is not None:
-            lines.setdefault((g.block_id, g.line_id), []).append(g.bbox)
+            lines.setdefault((g.block_id, g.line_id), []).append(g)
+    top, bottom = ocr_box_pad()
     out = []
-    for boxes in lines.values():
+    for glyphs in lines.values():
+        boxes = [g.bbox for g in glyphs]
         x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        # Рамки из OCR по замерам ниже эталона по метрикам шрифта. Символы
+        # текстового слоя PDF и смешанные строки оставляем как есть.
+        if (top or bottom) and all(g.source == "ocr" for g in glyphs):
+            h = y2 - y1
+            y1, y2 = y1 - top * h, y2 + bottom * h
         x1, y1 = max(0.0, x1), max(0.0, y1)
         x2, y2 = min(float(page.width), x2), min(float(page.height), y2)
         if x1 < x2 and y1 < y2:
