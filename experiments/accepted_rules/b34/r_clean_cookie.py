@@ -92,11 +92,11 @@ _NOT_SESSION_PARTS = frozenset((
     "token key secret cookie timeout ttl duration expires expiry lifetime length count state status start end "
     "time name store").split())
 # Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов.
-# Для имени сессии (session_hash, session_nonce) не применяются.
+# Применяются и к имени с частью session (session_trace_id), но не к известным именам cookie (__Host-…).
 _NOT_ID_PARTS = frozenset((
     "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
     "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
-    "transaction etag hash nonce version build").split())
+    "transaction etag version build").split())
 
 
 def _name_parts(key: str) -> list[str]:
@@ -111,7 +111,9 @@ def _session_key(key: str) -> bool:
 
 
 def _not_identifying(key: str) -> bool:
-    return not _session_key(key) and bool(_NOT_ID_PARTS.intersection(_name_parts(key)))
+    if _STANDALONE_COOKIE_KEY_RE.fullmatch(key):
+        return False
+    return bool(_NOT_ID_PARTS.intersection(_name_parts(key)))
 
 
 # Шаблоны технических значений, которые не являются cookie

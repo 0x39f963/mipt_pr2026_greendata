@@ -54,29 +54,34 @@ OTHER_NAME_PARTS = frozenset((
     "salary oklad zarplata wage wages pay password passwd pwd pass passphrase login username "
     "email mail phone tel card pan cvv cvc pin inn snils passport iban bic swift").split())
 TOKEN_NAME_PARTS = frozenset("token secret apikey jwt".split())
+# Прежнее правило fb70381: имя из словаря или «Cookie:»/«Set-Cookie:» на строке. Его находки сохраняются.
+OLD_HEADER = re.compile(r"\b(?:set-)?cookie\s*[:=]", re.I)
 OTHER_NAME = re.compile(r"оклад|зарплат|парол|логин|токен|почт|телефон", re.I)
 # uid в cookie и журналах веба — идентификатор пользователя; uid=1000 — учетная запись ОС.
 USER_ID = re.compile(r"uid|yandexuid|_ym_uid", re.I)
-# Явный заголовок: «Cookie:», «Set-Cookie:», ("Set-Cookie", "…"), {"Cookie": "…"}; дальше только пары через «;».
-HEADER = re.compile(r"""(?:set-)?cookies?["'`]?\s*(?:[:=]|,)\s*["'`]?""", re.I)
-HEADER_LIST = re.compile(r"""(?:[^\s;=,"'`|]+=[^\s;,"'`|]*\s*;\s*)*""")
+# Явный заголовок: «Cookie:», «Set-Cookie=», ("Set-Cookie", "…"), {"Cookie": "…"}; запятая — только после кавычки.
+# Дальше до пары идут только пары через «;».
+HEADER = re.compile(r"""(?:set-)?cookies?(?:\s*[:=]|["'`]\s*[:,])\s*["'`«\[]?""", re.I)
+HEADER_LIST = re.compile(r"""(?:[^\s;=,"'`|«»\[\]]+=[^\s;,"'`|«»\[\]]*\s*;\s*)*""")
 # Слабое упоминание cookie или «куки» действует только в пределах своей фразы и поля.
 COOKIE_WORD = re.compile(r"cookie|кук(?:и|ис)", re.I)
 CLAUSE_END = re.compile(r"[.!?]\s|[|;:\t]|\s[—–-]\s")
-WEB = re.compile(r"cookie|кук|https?://|\b(?:GET|POST|PUT|DELETE)\b|http|session|сесси|браузер|browser|корзин|cart",
-                 re.I)
-RFC_TAIL = re.compile(r"[ \t]*;[ \t]*(?:path|domain|expires|max-age|samesite|secure|httponly)\b", re.I)
+RFC_TAIL = re.compile(r"[ \t]*;[ \t]*(?:(?:path|domain|expires|max-age|samesite)[ \t]*=|(?:secure|httponly)(?![\w-]))",
+                      re.I)
 # Части имени, которые не идентифицируют человека или сессию: настройки интерфейса и ID запросов.
-# Для имени сессии (session_hash, session_nonce) не применяются.
+# Применяются и к имени с частью session (session_trace_id, session_theme), но не к словарю SESSION.
 NOT_ID_PART = frozenset((
     "lang language locale theme ui view sort layout mode currency tz timezone density promo slot ab "
     "banner font color scheme rounding unit ref trace traceid request req rid requestid correlation span txn "
-    "transaction etag hash nonce version build").split())
+    "transaction etag version build").split())
+# Подпись другого поля в имени пары: login, user, db_user, password, api_key, bearer, token, compensation…
+SIGNED = re.compile("(?:" + "|".join(KEYS.values()) + ")(?==x$)", re.I)
 INNER = re.compile(r"([^\W\d][\w.-]{0,63})=([^=].*)", re.S)
 PLACEHOLDER = re.compile(r"[$<{]|%(?![0-9A-Fa-f]{2})")
 
 AMOUNT = r"(?:\d{1,3}(?:[ \u00a0\u202f,]\d{3}){1,3}|\d{1,10})(?:[.,]\d{1,2})?"
 PAY = r"(?:оклад\w*|зарплат\w*|заработн\w* плат\w*|з/п|salary|wages?|compensation)(?: сотрудника)?"
+PAY_NAME = re.compile(rf"{PAY}|\w*(?:salary|oklad|zarplat|compensation|wage)\w*", re.I)
 SALARY = re.compile(
     rf"""\b{PAY}["' :=–—\r\n-]{{1,10}}"""
     rf"((?:от )?(?:[$€₽] ?)?{AMOUNT}(?: ?(?:до|[-–—]) ?{AMOUNT})?"
@@ -209,7 +214,10 @@ def session_name(name):
 
 
 def other_type_name(name):
-    return bool(OTHER_NAME_PARTS.intersection(name_parts(name)) or OTHER_NAME.search(name))
+    """Имя пары — подпись другого типа ПДн: зарплаты, логина, пароля, токена, контакта, документа."""
+    parts = name_parts(name)
+    return bool(OTHER_NAME_PARTS.intersection(parts) or TOKEN_NAME_PARTS.intersection(parts)
+                or OTHER_NAME.search(name) or PAY_NAME.fullmatch(name) or SIGNED.match(name + "=x"))
 
 
 def known_cookie(name):
@@ -217,7 +225,7 @@ def known_cookie(name):
 
 
 def stop_name(name):
-    return not session_name(name) and bool(NOT_ID_PART.intersection(name_parts(name)))
+    return not SESSION.fullmatch(name) and bool(NOT_ID_PART.intersection(name_parts(name)))
 
 
 def cookie_context(text, start, end, line):
@@ -234,8 +242,12 @@ def cookie_context(text, start, end, line):
 
 
 def cookie_pair(text, m, line):
-    """Границы пары COOKIE для совпадения m или None. Пара целиком — имя=значение, как в определении."""
+    """Границы пары COOKIE для совпадения m или None. Пара целиком — имя=значение, как в определении.
+
+    Находки прежнего правила (словарь SESSION или «Cookie:» на строке) сохраняются, снимаются только служебные
+    имена и заглушки. Новые находки — только для пар без признаков другого типа."""
     a, name, value = m.start(), m[1], m[2]
+    old = OLD_HEADER.search(line) or SESSION.fullmatch(name)
     # «Cookie=uid=…», «portal_sid=JSESSIONID=…»: внешнее имя держит известную cookie, она и есть пара.
     # Служебный держатель (view_mode=, request_id=) допускается только в явном заголовке Cookie.
     inner = INNER.fullmatch(value)
@@ -249,22 +261,21 @@ def cookie_pair(text, m, line):
     if (len(value) < 6 or EMPTY.fullmatch(value) or name.lower() in ATTRIBUTES
             or not any(c.isalpha() for c in name) or PLACEHOLDER.match(value)):
         return None
-    if stop_name(name) or other_type_name(name) and not SESSION.fullmatch(name):
-        return None
     end = a + len(name) + 1 + len(value)
-    context = cookie_context(text, a, end, line)
-    if TOKEN_NAME_PARTS.intersection(name_parts(name)) and not SESSION.fullmatch(name) and context != "header":
+    if old or SESSION.fullmatch(name):
+        return a, end
+    if other_type_name(name):
         return None
-    letters, digits = any(c.isalpha() for c in value), any(c.isdigit() for c in value)
+    context = cookie_context(text, a, end, line)
+    digits = any(c.isdigit() for c in value)
     if context == "header":
         return a, end
-    if context == "word" and (known_cookie(name) or digits):
+    # uid вне явного заголовка часто уже найден как ЛОГИН (g4) — не перетипизируем.
+    if USER_ID.fullmatch(name):
+        return None
+    if context == "word" and (session_name(name) or digits):
         return a, end
     if session_name(name) and not (value.isalpha() and value.islower()):
-        return a, end
-    if SESSION.fullmatch(name):
-        return a, end
-    if USER_ID.fullmatch(name) and len(value) >= 8 and letters and digits and WEB.search(line + text[end:end + 80]):
         return a, end
     return None
 
@@ -310,6 +321,9 @@ def detect(out: Matches):
             if not any(c.isalpha() for c in value) and not value.isdecimal():
                 continue
         if kind == "ТОКЕН" and not TOKEN.fullmatch(value):
+            continue
+        # «session_key=JSESSIONID=…»: значение — сама пара cookie, ее размечает правило COOKIE.
+        if kind == "ТОКЕН" and (inner := INNER.fullmatch(value)) and known_cookie(inner[1]):
             continue
         if kind == "ПАРОЛЬ" and len(value) < 4:
             continue

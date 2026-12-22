@@ -20,12 +20,15 @@ def chain(text):
 
 
 def chain_all(text):
-    """Все типы после правил, добора g6, tc3 и чистки b34."""
-    spans = [(s.start, s.end, s.type) for s in RuleDetector().detect(text)]
-    spans = r_cookie_fn.apply(text, spans)
-    spans = r_tc3_tech_fp.apply_spans(text, [Span(a, b, t, .9, "t") for a, b, t in spans])
-    out = r_clean_cookie.apply(text, [(s.start, s.end, s.type) for s in spans])
-    return sorted((text[a:b], t) for a, b, t in out)
+    """Все типы после поставочной безмодельной цепочки: правила, salary_rule_k, 65 принятых правил
+    (PII_B34_ALL=1, в том числе g4.r_login, g6, tc3, b34) и финальные фильтры ролей, срока и доступа."""
+    from experiments import accepted_chain, salary_rule_k
+    from pii.role_filters import filter_access, filter_expiry, filter_roles
+    rules, _ = accepted_chain.resolve_accepted_rules("release", ("release", "candidate"), env={"PII_B34_ALL": "1"})
+    spans = salary_rule_k.apply(text, RuleDetector().detect(text))
+    spans = accepted_chain.apply(text, spans, rules)
+    spans = filter_access(text, filter_expiry(text, filter_roles(text, spans)))
+    return sorted((text[s.start:s.end], s.type) for s in spans)
 
 
 class CriticCases(unittest.TestCase):
@@ -47,7 +50,8 @@ class CriticCases(unittest.TestCase):
 
     def test_substring_sess_or_uid_alone_is_not_session(self):
         self.assertEqual(chain_all("Assessment form: assessment_id=A73Z9052"), [])
-        self.assertEqual(chain_all("Student ID | uid=ST202601"), [])
+        # Подпись «Student ID» дает ЛОГИН в принятом правиле g4, как и на fb70381.
+        self.assertEqual(chain_all("Student ID | uid=ST202601"), [("ST202601", "ЛОГИН")])
         self.assertEqual(found("INFO session_timeout=3600s user_ok"), [])
 
     def test_token_name_only_in_explicit_cookie_header(self):
@@ -66,6 +70,42 @@ class CriticCases(unittest.TestCase):
     def test_percent_encoded_value(self):
         self.assertEqual(chain_all("INFO sid=%2FabC123"), [("sid=%2FabC123", "COOKIE")])
         self.assertEqual(found("INFO sid=%SESSION_ID% done"), [])
+
+
+class CriticCasesRound2(unittest.TestCase):
+    """Близкие варианты: на всех тип и границы совпадают с fb70381."""
+
+    def test_signed_pairs_near_cookie_word_keep_type(self):
+        self.assertEqual(chain_all("Куки отключены, compensation=150000 RUB"), [("150000 RUB", "ЗАРПЛАТА")])
+        self.assertEqual(chain_all("Cookie policy declined, user=ivan123"), [("ivan123", "ЛОГИН")])
+        self.assertEqual(chain_all("Cookie denied, API_KEY=abc123456"), [("abc123456", "ТОКЕН")])
+        self.assertEqual(chain_all("No cookies, token=AB123456"), [("AB123456", "ТОКЕН")])
+
+    def test_prose_is_not_rfc_attribute(self):
+        self.assertEqual(chain_all("Form | token=ab123456; expires 2026"), [("ab123456", "ТОКЕН")])
+        self.assertEqual(chain_all("Login form: user=ivanov; Domain=office"), [("ivanov", "ЛОГИН")])
+
+    def test_identifying_names_in_header_survive(self):
+        self.assertEqual(chain_all("Set-Cookie: login_session=abcdefgh; Path=/"), [("login_session=abcdefgh", "COOKIE")])
+        self.assertEqual(chain_all("Set-Cookie: __Host-user_hash=aa12b34c56; Path=/; Secure"),
+                         [("__Host-user_hash=aa12b34c56", "COOKIE")])
+        self.assertEqual(chain_all("Скан | Cookie: сессия_логина=ab12cd34ef56"), [("сессия_логина=ab12cd34ef56", "COOKIE")])
+        # OCR заменил латинскую e на кириллическую.
+        self.assertEqual(chain_all("Скан | Cookie: s\u0435ssion_hash=ab12cd34ef56"),
+                         [("s\u0435ssion_hash=ab12cd34ef56", "COOKIE")])
+        self.assertEqual(chain_all("Скан | Cookie: «user=ivanov»"), [("user=ivanov", "COOKIE")])
+
+    def test_uid_outside_header_keeps_login(self):
+        self.assertEqual(chain_all("Student ID | uid=ST202601\nExam session: 1"), [("ST202601", "ЛОГИН")])
+        self.assertEqual(chain_all("Cartography uid=ab12cd34ef"), [("ab12cd34ef", "ЛОГИН")])
+
+    def test_token_label_before_cookie_pair_keeps_cookie(self):
+        self.assertEqual(chain_all("Сохранили session_key=JSESSIONID=ab_cd12ef3gh-ij-k9."),
+                         [("JSESSIONID=ab_cd12ef3gh-ij-k9", "COOKIE")])
+
+    def test_service_parts_win_over_session(self):
+        self.assertEqual(chain_all("INFO session_trace_id=a7f3c91e2b"), [])
+        self.assertEqual(chain_all("INFO session_theme=darkmode2"), [])
 
 
 class SessionInLog(unittest.TestCase):
@@ -95,7 +135,9 @@ class SessionInLog(unittest.TestCase):
 
     def test_numeric_unix_uid_is_not_cookie(self):
         self.assertEqual(found("audit: pid=4242 uid=1000 auid=1000 ses=3 msg=ok"), [])
-        self.assertEqual(found("веб-журнал: uid=a77b12c33d44 открыл корзину"), ["uid=a77b12c33d44"])
+        # Вне явного заголовка uid не перетипизируется: на fb70381 здесь ЛОГИН.
+        self.assertEqual(found("веб-журнал: uid=a77b12c33d44 открыл корзину"), [])
+        self.assertEqual(found("Set-Cookie: uid=a77b12c33d44; Path=/"), ["uid=a77b12c33d44"])
 
 
 class CookieHeader(unittest.TestCase):
