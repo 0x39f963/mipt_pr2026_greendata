@@ -62,6 +62,8 @@ ENV PII_PAGE_ADD=1 \
     PII_DESKEW_MIN_DEG=3.0 \
     PII_DESKEW_MAX_DEG=22.5 \
     PII_DESKEW_SEARCH_DEG=27.0
+# Рамки строк из OCR на 2 % выше и ниже (символы текстового слоя PDF не трогаются).
+ENV PII_OCR_BOX_PAD=0.02,0.02
 
 # 7. Контрольные проверки внутри образа без сети: зависимости, контрольные суммы моделей, импорты и чтение локальных артефактов.
 RUN --network=none python -m pip check
