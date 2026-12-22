@@ -88,6 +88,47 @@ class RoleTest(unittest.TestCase):
                             (f"Архив: {pan} | 11/17 | закрыта", "11/17"), (f"{pan} 08-14", "08-14")]:
             self.expiry(text, value, True, pan)
 
+    def series(self, text, values, keep, pans=(), series=True):
+        spans = [field(text, pan, "КАРТА_PAN", "check") for pan in pans]
+        dates, start = [], 0
+        for value in values:
+            a = text.index(value, start)
+            dates.append(Span(a, a + len(value), "КАРТА_СРОК", .95, "context"))
+            start = a + len(value)
+        kept = filter_expiry(text, spans + dates, series=series)
+        self.assertEqual([d in kept for d in dates], [keep] * len(dates), text)
+
+    def test_expiry_operation_series(self):
+        rows = ("Debit card ****1234 03-24 Market 1 200,00", "Debit card ****1234 04-25 Cafe 300,00",
+                "Debit card ****1234 05-26 Fuel 2 000,00")
+        self.series("\n".join(rows), ["03-24", "04-25", "05-26"], False)
+        # Отключённый счётчик, две даты, разные формы: срок остаётся.
+        self.series("\n".join(rows), ["03-24", "04-25", "05-26"], True, series=False)
+        self.series("\n".join(rows[:2]), ["03-24", "04-25"], True)
+        mixed = "card ****1234 03/24\ncard ****1234 04-25\ncard ****1234 05.26"
+        self.series(mixed, ["03/24", "04-25", "05.26"], True)
+        # Карта строкой выше и даты в одном столбце без карты.
+        above = "\n".join(f"Debit card ****1234\n{d} POS purchase 100,00" for d in ("12-21", "12-22", "12-23"))
+        self.series(above, ["12-21", "12-22", "12-23"], False)
+        column = "\n".join(f" {d} Market Almaty   100,00   9 000,00" for d in ("02-23", "02-24", "02-26"))
+        self.series(column, ["02-23", "02-24", "02-26"], False)
+
+    def test_expiry_series_keeps_real_terms(self):
+        # Подпись срока у одной из дат: серия не снимается.
+        signed = "card ****1234 exp 03/27\ncard ****1234 04/28\ncard ****1234 05/29"
+        self.series(signed, ["03/27", "04/28", "05/29"], True)
+        # Несколько карт со своими сроками, в том числе архивная.
+        cards = "Карта ****1111 05/27\nКарта ****2222 08/28\nКарта ****3333 11/19 (закрыта)"
+        self.series(cards, ["05/27", "08/28", "11/19"], True)
+        reissued = "**** 1111  10-25\n**** 2222  12-28\n**** 1111  06-32"
+        self.series(reissued, ["10-25", "12-28", "06-32"], True)
+        pans = ("4000001234567899", "5500005555555559", "4111111111111111")
+        table = "\n".join(f"{p} | {d} | Иванов" for p, d in zip(pans, ("05/27", "08/28", "01/30")))
+        self.series(table, ["05/27", "08/28", "01/30"], True, pans)
+        # Шапка столбца срока над таблицей без номеров карт.
+        header = "Держатель | Срок действия\nИванов | 05/27\nПетров | 08/28\nСидоров | 01/30"
+        self.series(header, ["05/27", "08/28", "01/30"], True)
+
     def test_expiry_after_merge(self):
         text = "Срок карты 02.29. Card purchase **** 1234 04/29"
         kind = "КАРТА_СРОК"

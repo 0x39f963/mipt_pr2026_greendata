@@ -33,7 +33,7 @@ _OTHER_ROLE = re.compile(
     r"прав[аоы]?\b|замен\w*|сгорани\w*|резерв\w* копи|доверенност\w*|пропуск\w*|key|token|cert\w*)", re.I)
 
 
-def filter_expiry(text: str, spans: list[Span]) -> list[Span]:
+def filter_expiry(text: str, spans: list[Span], series: bool = True) -> list[Span]:
     """Срок карты по соседям: номер карты, своя подпись, строка операции, чужая роль.
 
     Нужен весь список находок, поэтому проверка идёт один раз, после объединения источников.
@@ -42,7 +42,7 @@ def filter_expiry(text: str, spans: list[Span]) -> list[Span]:
     if not any(s.type == "КАРТА_СРОК" for s in spans):
         return spans
     cards = [s for s in spans if s.type == "КАРТА_PAN"]
-    dropped, used = set(), set()
+    dropped, used = (_date_series(text, spans, cards) if series else set()), set()
     for span in sorted(spans, key=lambda s: (s.start, s.end)):
         if span.type == "КАРТА_СРОК" and not _expiry_kept(text, span, cards, used):
             dropped.add(span)
@@ -91,6 +91,54 @@ def _expiry_kept(text, span, cards, used) -> bool:
 
 # Последние четыре цифры маски или полного номера карты.
 _CARD_TAIL = re.compile(r"(?:[*•xх]{2,} ?|\d{4}[ -]?\d{2}[*•xх\d]{2}[ -]?[*•xх\d]{4}[ -]?)(\d{4})(?!\d)", re.I)
+# Шапка столбца срока без значений: «Срок действия», «Exp», «Valid thru».
+_EXPIRY_HEADER = re.compile(rf"{_START}(?:срок\w*|exp(?:iry|ires|iration)?(?![^\W\d_])|valid\w*|годн\w*|годен)", re.I)
+
+
+def _date_series(text, spans, cards) -> set:
+    """Три и больше дат одной формы без подписи срока, по одной на строке, у строки карты
+    или в одном столбце, — это даты операций выписки, а не срок. Снимаются все.
+
+    Список разных карт со своими сроками («**** 1111 05/27», «**** 2222 08/28») — не выписка:
+    в выписке одна-две карты повторяются, а в списке большинство карт разные (перевыпущенная
+    карта может встретиться дважды). Шапка столбца срока выше тоже оставляет все.
+    """
+    groups = {}
+    for span in spans:
+        value = text[span.start:span.end]
+        if span.type == "КАРТА_СРОК" and _YEAR_FORM.fullmatch(value.strip()):
+            groups.setdefault(re.sub(r"\d", "9", value.strip()), []).append(span)
+    out = set()
+    for group in groups.values():
+        if len(group) < 3:
+            continue
+        starts, tails, columns = set(), [], set()
+        for span in group:
+            start = text.rfind("\n", 0, span.start) + 1
+            above = text.rfind("\n", 0, max(start - 1, 0)) + 1 if start else start
+            end = text.find("\n", span.end)
+            left = text[max(0, span.start - 70):span.start]
+            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left):
+                break
+            starts.add(start)
+            columns.add(span.start - start)
+            near = text[above:end if end >= 0 else len(text)]
+            pan = [c for c in cards if above <= c.start and c.end <= span.start]
+            tail = text[pan[-1].end - 4:pan[-1].end] if pan else None
+            found = _CARD_TAIL.findall(near)
+            tails.append(tail or (found[-1] if found else None) or ("card" if _CARD_LINE.search(near) else None))
+        else:
+            if len(starts) < len(group):
+                continue
+            first = text.rfind("\n", 0, min(s.start for s in group))
+            if any(_EXPIRY_HEADER.search(line) and not re.search(r"\d", line) for line in text[:max(first, 0)].split("\n")):
+                continue
+            digits = [t for t in tails if t and t != "card"]
+            if len(digits) >= 2 and len(set(digits)) > len(digits) / 2:
+                continue
+            if all(tails) or len(columns) == 1:
+                out.update(group)
+    return out
 
 
 def _card_year(year: str) -> bool:
