@@ -11,6 +11,7 @@ from typing import Iterable, Sequence
 from pii.contracts import Box, Detector, Page, ResourceLoadError, Span
 from pii.role_filters import prefer_licence
 from pii.rules.cells import candidates
+from pii.rules.crypto import yield_to
 from pii.rules.scope import contextualize, extend_address, without_captions
 
 
@@ -191,7 +192,8 @@ def _finalize(text, spans):
                    or (o.type in inner and s.start <= o.start and o.end <= s.end) for o in scoped):
                 scoped = [o for o in scoped if o not in part]
                 scoped.append(s)
-    return resolve(without_captions(text, scoped))
+    # Криптоадрес уступает более длинному ТОКЕН или ПАРОЛЬ любого источника, вес тут не решает.
+    return resolve(without_captions(text, yield_to(text, list(scoped))))
 
 
 def detect(text: str, detectors: Sequence[Detector]) -> list[Span]:

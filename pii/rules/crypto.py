@@ -41,7 +41,7 @@ HINT = re.compile(
     r"(?<!street )(?<!street_)(?<!home )(?<!mailing )(?<!postal )(?<!billing )(?<!shipping )(?<!delivery )"
     r"(?<!server )(?<!web )(?<!office )address|bitcoin|биткоин\w*|ethereum|эфир\w*|erc-?20|trc-?20|bep-?20|"
     r"tether|\b(?:btc|eth|usdt|usdc|tron|trx|ltc|doge)\b|litecoin|dogecoin|crypto(?:currenc\w*|-?wallet)?\b|"
-    r"криптовалют\w*|крипто(?:кошел\w*|бирж\w*)?\b|metamask|binance|"
+    r"криптовалют\w*|электр\w*\.?\s*средств\w*\.?\s*плат\w*|крипто(?:кошел\w*|бирж\w*)?\b|metamask|binance|"
     # «Вывод отчёта» не кошелёк: вывод только денег или средств.
     r"withdraw\w*|deposit\w*|transfer\w*|перев[оеё]д\w*|(?:для|на) вывод\w*|вывод\w* (?:средств|денег|крипт\w*|на )", re.I)
 # Хеш, транзакция, сеанс, ключ в той же части фразы перед значением: такой hex не кошелёк,
@@ -53,8 +53,21 @@ NOT_ADDRESS = re.compile(
     r"код\w* подтвержд\w*)(?![^\W_])", re.I)
 # Секрет в той же части фразы, даже не вплотную: «The API key I am requesting is …».
 SECRET_NEAR = re.compile(
-    r"api[ _-]?key|access[ _-]?key|secret|token|bearer|password|passwd|pwd|private[ _-]?key|seed|mnemonic|"
+    # «kеу» с кириллическими е и у — частая подмена при OCR смешанного текста.
+    r"api[ _-]?[kк][eе][yу]|access[ _-]?key|secret|token|bearer|authorization|csrf|password|passwd|pwd|"
+    r"private[ _-]?key|seed|mnemonic|"
     r"парол\w*|токен(?:а|у|ом|е)?(?!\w)|секрет\w*|(?:api|приватн\w*|секретн\w*|закрыт\w*)[ -]?ключ\w*|ключ\w* (?:api|доступа)", re.I)
+
+
+# Роль названа справа сразу за значением: «… is my API key», «… — мой токен», «(токен доступа)».
+SECRET_RIGHT = re.compile(
+    r"\s*(?:[—–:-]|\(|\bis\b|\bwas\b|это)\s*(?:(?:my|the|our|your|a|an|мой|наш|ваш|это)\s+)?"
+    r"(?:\w+\s+){0,2}?(?:api[ _-]?[kк][eе][yу]|access[ _-]?(?:token|key)|token|password|passwd|secret|"
+    r"private[ _-]?key|key|токен(?:а|у|ом|е)?(?!\w)|парол\w*|ключ\w*|секрет\w*)", re.I)
+# Короткая подпись секрета в первой колонке предыдущей строки, двоеточие могло потеряться при OCR.
+_SECRET_CAPTION = 32
+# Строка-подпись над значением без двоеточия: не длиннее заголовка поля.
+_CAPTION_LINE = 60
 
 
 def b58check(value: str) -> str | None:
@@ -188,48 +201,78 @@ def _header_cell(text, start, end, line_start, line_end):
     return None
 
 
-_SENTENCE_LEFT = r"[;|\t]|(?<=[^\W\d_]{2}[.!?])\s"
+# Новое предложение начинается с прописной: сокращения «электр. средств. плат.» фразу не делят.
+_SENTENCE_LEFT = r"[;|\t]|(?<=[^\W\d_]{2}[.!?])\s+(?=[A-ZА-ЯЁ0-9])"
 _SENTENCE_RIGHT = r"[;|\t]|(?<=[^\W\d_]{2})[.!?](?:\s|$)"
+
+
+def _hint(fragment):
+    # Двойные пробелы («Email  address») не должны обходить уточнения address.
+    return HINT.search(re.sub(r"\s+", " ", fragment))
 
 
 def _field(text, start, end):
     """Собственное поле значения: часть строки до ближайших «;», «|», табуляции или конца предложения.
 
-    Если слева в строке пусто, подписью считается конец предыдущей строки с двоеточием
-    («Wallet Address:\\n<адрес>»). Возвращает (текст слева, текст справа, шапку столбца или None).
+    Возвращает (слева, справа, шапка столбца или None, подпись секрета на прошлой строке).
+    Если слева во всей строке пусто, конец предыдущей строки с двоеточием считается подписью
+    («Wallet Address:\\n<адрес>»). Короткая подпись секрета в первой колонке предыдущей строки
+    («Токен доступа    Операция», «Токен для входа») снимает адрес и без двоеточия.
     """
     a, b = _line(text, start, end)
     cell = _header_cell(text, start, end, a, b)
     # Конец предложения — после слова из двух букв и больше: инициалы «Anna P.» фразу не делят.
     left = re.split(_SENTENCE_LEFT, text[a:start])[-1]
-    right = re.split(_SENTENCE_RIGHT, text[end:b])[0]
-    if not left.strip() and a > 0:
+    tail = text[end:b]
+    # Точка сразу за адресом закрывает предложение: следующее уже не про этот адрес.
+    right = "" if re.match(r"[.!?](?:\s|$)", tail) else re.split(_SENTENCE_RIGHT, tail)[0]
+    secret_above = False
+    if not text[a:start].strip() and a > 0:
         prev = text[text.rfind("\n", 0, a - 1) + 1:a - 1]
+        alone = not text[end:b].strip()
         if prev.rstrip().endswith(":"):
             left = re.split(_SENTENCE_LEFT, prev)[-1] + " "
-    return left, right, cell
+        elif alone and 0 < len(prev.strip()) <= _CAPTION_LINE and not re.search(r"[.!?]\s*$", prev):
+            # Значение одно в строке, над ним короткая строка-подпись без двоеточия («Электронный кошелёк»).
+            left = prev.strip() + " "
+        first = re.split(r"\s{2,}|\t|\|", prev.strip())[0]
+        secret_above = len(first) <= _SECRET_CAPTION and bool(SECRET_NEAR.search(first))
+    return left, right, cell, secret_above
+
+
+def _key_cell(text, start, end):
+    """Ячейка слева в строке таблицы с «|», если в ней подсказка и нет хеша, сеанса или секрета."""
+    a, b = _line(text, start, end)
+    cells = text[a:start].split("|")
+    if len(cells) < 3 or text[end:b].lstrip()[:1] != "|":
+        return False
+    key = cells[-2]
+    return bool(_hint(key) and not NOT_ADDRESS.search(key) and not SECRET_NEAR.search(key))
 
 
 def _secret_field(text, start, end):
-    """Подпись пароля, токена или ключа в поле значения: роль не кошелёк, даже при верной сумме."""
-    left, _, cell = _field(text, start, end)
-    near = left[-48:]
-    return bool(SECRET_NEAR.search(near) or (cell is not None and SECRET_NEAR.search(cell)))
+    """Подпись пароля, токена или ключа в поле значения (слева, справа, сверху): роль не кошелёк."""
+    left, right, cell, secret_above = _field(text, start, end)
+    return bool(SECRET_NEAR.search(left[-48:]) or SECRET_RIGHT.match(right[:48]) or secret_above
+                or (cell is not None and SECRET_NEAR.search(cell)))
 
 
 def _shape_allowed(text, start, end):
     """Форма без суммы: нужна подсказка в собственном поле, подпись хеша, сеанса или ключа её снимает."""
-    left, right, cell = _field(text, start, end)
+    if _secret_field(text, start, end):
+        return False
+    left, right, cell, _ = _field(text, start, end)
     near = left[-48:]
     if cell is not None:
-        if NOT_ADDRESS.search(cell) or SECRET_NEAR.search(cell):
+        if NOT_ADDRESS.search(cell):
             return False
-        # Шапка столбца решает: соседние столбцы той же строки подсказкой не служат.
-        return bool(HINT.search(cell))
+        # Шапка столбца решает: соседние столбцы той же строки подсказкой не служат. Исключение —
+        # таблица «поле | значение» с «|»: подпись стоит в ячейке слева («| Wallet address | <адрес> |»).
+        return bool(_hint(cell) or _key_cell(text, start, end))
     # Подписи номеров заказа, версии, кода подтверждения снимают и обычные правила (core.OTHER, SERVICE).
-    if NOT_ADDRESS.search(near) or SECRET_NEAR.search(near) or OTHER.search(near) or SERVICE.search(near):
+    if NOT_ADDRESS.search(near) or OTHER.search(near) or SERVICE.search(near):
         return False
-    return bool(HINT.search(left) or HINT.search(right))
+    return bool(_hint(left) or _hint(right))
 
 
 def _mixed_letters(value):
@@ -260,3 +303,27 @@ def find(text: str) -> list[Span]:
             out.append(Span(m.start(), m.end(), "ЭСП", .9, SHAPED))
     return sorted(out, key=lambda s: s.start)
 
+
+def is_crypto(span: Span) -> bool:
+    return span.type == "ЭСП" and span.source in (CHECKED, SHAPED)
+
+
+SECRETS = {"ТОКЕН", "ПАРОЛЬ"}
+
+
+def must_yield(text: str, wallet: Span, other: Span) -> bool:
+    """Адрес уступает ТОКЕН или ПАРОЛЬ любого источника, у которых есть буквы или цифры за его границами.
+
+    Так адрес не перекрывает более длинный секрет и не отрезает от него часть («sk-live-<адрес>»).
+    Кавычка или запятая за границей адреса частью секрета не считаются.
+    """
+    if other.type not in SECRETS or not (other.start < wallet.end and wallet.start < other.end):
+        return False
+    outside = text[other.start:wallet.start] + text[wallet.end:other.end]
+    return bool(re.search(r"[^\W_]", outside))
+
+
+def yield_to(text: str, spans, others=None) -> list[Span]:
+    """Убираем криптоадреса, которые должны уступить находкам others (по умолчанию — тем же spans)."""
+    others = spans if others is None else others
+    return [s for s in spans if not (is_crypto(s) and any(o is not s and must_yield(text, s, o) for o in others))]

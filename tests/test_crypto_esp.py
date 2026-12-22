@@ -225,6 +225,111 @@ class SignedRivals(unittest.TestCase):
         self.assertEqual([(s.type, s.source) for s in with_wallets(m)], [("ТОКЕН", "label")])
 
 
+T = "1LFZchdubioquSR2QbFsrrwhrtQyAFWP7Q"  # как B, но с неверной суммой
+
+
+class ContextSecrets(unittest.TestCase):
+    """Второй раунд критика: секрет классификатора контекста не теряется и не обрезается.
+
+    Порядок как в TextPipeline: правила и сведение, затем классификатор контекста только на
+    свободное место, затем фильтры ролей. Веса настоящие, assets/context.npz.
+    """
+
+    CASES = [
+        (f"sk-live-{T} is my API key for wallet", "sk-live-" + T),
+        (f"{T} — мой токен для перевода", T),
+        (f"{B} is the access token for transfer", B),
+        (f"Authorization: {T} (wallet)", T),
+        (f"Токен доступа    Операция\n{T}    Перевод", T),
+        (f"Токен для входа\n{T}    Перевод", T),
+        ("API k\u0435\u0443: " + T + "    Перевод", T),  # «kеу» с кириллическими е и у
+        (f"sk-live-{B}", "sk-live-" + B),
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        from pathlib import Path
+        from experiments.r18_context import load_weights
+        from pii.text_pipeline import TextPipeline
+        weights = Path(__file__).resolve().parents[1] / "assets/context.npz"
+        if not weights.exists():
+            raise unittest.SkipTest("нет assets/context.npz")
+        cls.tp = TextPipeline.__new__(TextPipeline)
+        cls.tp.context = load_weights(weights)
+
+    def run_text(self, text):
+        from pii import pipeline
+        from pii.role_filters import filter_roles
+        found = pipeline._finalize(text, RuleDetector().detect(text))
+        return [(s.type, text[s.start:s.end]) for s in filter_roles(text, self.tp._context(text, found))]
+
+    def test_context_token_kept_whole(self):
+        for text, value in self.CASES:
+            with self.subTest(text=text[:24]):
+                out = self.run_text(text)
+                self.assertIn(("ТОКЕН", value), out)
+                self.assertFalse([v for k, v in out if k == "ЭСП"])
+
+    def test_real_wallets_still_found(self):
+        self.assertIn(("ЭСП", B), self.run_text(f"Кошелёк для перевода: {B}"))
+        self.assertIn(("ЭСП", H), self.run_text(f"Перевод на кошелёк {H}"))
+
+
+class RoleAndBounds(unittest.TestCase):
+    def test_secret_role_on_the_right_or_above(self):
+        for text in (f"{T} — мой токен для перевода", f"{B} is the access token for transfer",
+                     f"sk-live-{T} is my API key for wallet", f"Authorization: {T} (wallet)",
+                     f"Токен доступа    Операция\n{T}    Перевод", f"Токен для входа\n{T}    Перевод",
+                     "API k\u0435\u0443: " + T + "    Перевод", f"CSRF {B}"):
+            with self.subTest(text=text[:24]):
+                self.assertEqual(find(text), [])
+
+    def test_field_bounds_from_critic(self):
+        self.assertEqual(esp(f"Wallet:\nref | {H}"), [])
+        self.assertEqual(esp(f"{H}. Transfer complete."), [])
+        self.assertEqual(esp(f"Email  address: {H}"), [])
+        self.assertEqual(esp(f"Wallet:\n{H}"), [(H, SHAPED)])
+
+    def test_wallet_yields_to_longer_secret(self):
+        from pii.rules.crypto import yield_to
+        text = f"sk-live-{B}"
+        wallet = Span(8, len(text), "ЭСП", .97, CHECKED)
+        for source in ("context", "model:fastino", "format", "label"):
+            token = Span(0, len(text), "ТОКЕН", .5, source)
+            self.assertEqual(yield_to(text, [wallet, token]), [token])
+            self.assertEqual(resolve(yield_to(text, [wallet, token])), [token])
+        # Частичное пересечение с буквами снаружи — тоже уступает.
+        part = Span(0, 12, "ПАРОЛЬ", .5, "model:nym")
+        self.assertEqual(yield_to(text, [wallet, part]), [part])
+        # Кавычка или запятая за границей адреса частью секрета не считается.
+        text = f'"{B}",'
+        wallet = Span(1, 1 + len(B), "ЭСП", .97, CHECKED)
+        token = Span(0, len(text), "ТОКЕН", .9, "context")
+        self.assertEqual(yield_to(text, [wallet, token]), [wallet, token])
+
+
+class CaptionsWithoutColon(unittest.TestCase):
+    """Подписи без двоеточия: строка над значением и ячейка слева в таблице «поле | значение»."""
+
+    def test_caption_line_above(self):
+        self.assertEqual(esp(f"Электронный кошелёк для оплаты\n{H}\n"), [(H, SHAPED)])
+        # Значение не одно в строке или над ним целое предложение — подписи нет.
+        self.assertEqual(esp(f"Электронный кошелёк для оплаты\n{H} заказ 15\n"), [])
+        self.assertEqual(esp(f"Мы обсудили кошелёк и всё прочее.\n{H}\n"), [])
+        # Подпись секрета сверху сильнее подсказки.
+        self.assertEqual(esp(f"Токен кошелька\n{H}\n"), [])
+
+    def test_key_cell_on_the_left(self):
+        self.assertEqual(esp(f"| Поле | Значение |\n|---|---|\n| Wallet address | {H} |\n"), [(H, SHAPED)])
+        self.assertEqual(esp(f"| Поле | Значение |\n|---|---|\n| Session wallet id | {H} |\n"), [])
+        self.assertEqual(esp(f"| Поле | Значение |\n|---|---|\n| Wallet token | {H} |\n"), [])
+        # В CSV ячейка слева — значение другого столбца, а не подпись.
+        self.assertEqual(esp(f"Type,Ref\nTransfer,{H}\n"), [])
+
+    def test_esp_abbreviation(self):
+        self.assertEqual(esp(f"Идент. электр. средств. плат. получателя: {H}"), [(H, SHAPED)])
+
+
 class Resolution(unittest.TestCase):
     """Сведение по штатным весам: проверенный адрес 3,97, форма 2,90, модель до 2,00, подпись 4,99."""
 

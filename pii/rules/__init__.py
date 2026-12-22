@@ -86,6 +86,7 @@ def with_wallets(matches):
     found = matches.result()
     wallets = [s for s in crypto.find(matches.text)
                if not (matches.excluded[s.start] and matches.excluded[s.end-1])]
+    wallets = crypto.yield_to(matches.text, wallets, found)
     if not wallets:
         return found
     checked = [w for w in wallets if w.source == crypto.CHECKED]
