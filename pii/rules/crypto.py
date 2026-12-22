@@ -1,10 +1,13 @@
 """Адреса криптокошельков как ЭСП.
 
-Адрес с верной контрольной суммой (base58check, bech32/bech32m, EIP-55) принимается без подписи:
-случайная строка проходит такую проверку с вероятностью порядка 2⁻³². Строка нужной формы без
-суммы (ETH в одном регистре, испорченный или выдуманный адрес) принимается только при подсказке
-в той же строке или в шапке столбца таблицы. Слова о хешах, транзакциях, сеансах и ключах прямо
-перед значением снимают форму без суммы: `0x` + 40 hex бывает и идентификатором сеанса.
+Контрольная сумма подтверждает форму, а не роль. Адрес с верной суммой (base58check и bech32:
+случайная строка проходит с вероятностью около 2⁻³²; EIP-55: 2⁻ⁿ, n — число букв в адресе)
+принимается без подсказки, если в его поле нет подписи секрета (пароль, токен, ключ, bearer).
+Строка нужной формы без суммы (ETH в одном регистре, испорченный или выдуманный адрес)
+принимается только при подсказке в собственном поле: ячейке, шапке её столбца, части строки
+между «;», «|», табуляцией и концами предложения, или в подписи на предыдущей строке.
+Слова о хешах, транзакциях, сеансах и ключах в поле снимают форму без суммы.
+Находки других типов с подписью или проверкой криптоадрес не вытесняет.
 """
 
 import hashlib
@@ -25,11 +28,12 @@ VERSIONS = {0x00: "btc", 0x05: "btc", 0x41: "tron", 0x30: "ltc", 0x32: "ltc", 0x
 BECH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 BECH_HRP = ("bc", "ltc")
 
-# Слева «=» — присваивание (to=…), справа — хвост base64, поэтому знаки границ разные.
+# Слева «=» — присваивание (to=…), «-» — тире после нормализации («Кошелёк–адрес»);
+# справа это хвост base64 или продолжение слова, поэтому знаки границ разные.
 _END = r"(?![\w+=-])"
-BASE58_FORM = re.compile(rf"(?<![\w+-])[13LMDT][{B58}]{{25,34}}{_END}")
-BECH_FORM = re.compile(rf"(?<![\w+-])(?:bc|ltc)1[{BECH}]{{11,87}}{_END}", re.I)
-ETH_FORM = re.compile(r"(?<![\w+-])0x[0-9a-fA-F]{40}(?![\w+=-])")
+BASE58_FORM = re.compile(rf"(?<![\w+])[13LMDT][{B58}]{{25,34}}{_END}")
+BECH_FORM = re.compile(rf"(?<![\w+])(?:bc|ltc)1[{BECH}]{{11,87}}{_END}", re.I)
+ETH_FORM = re.compile(r"(?<![\w+])0[xX][0-9a-fA-F]{40}(?![\w+=-])")
 
 # «address» сам по себе подсказка только без уточнения: почта, IP, улица — не кошелёк.
 HINT = re.compile(
@@ -38,18 +42,19 @@ HINT = re.compile(
     r"(?<!server )(?<!web )(?<!office )address|bitcoin|биткоин\w*|ethereum|эфир\w*|erc-?20|trc-?20|bep-?20|"
     r"tether|\b(?:btc|eth|usdt|usdc|tron|trx|ltc|doge)\b|litecoin|dogecoin|crypto(?:currenc\w*|-?wallet)?\b|"
     r"криптовалют\w*|крипто(?:кошел\w*|бирж\w*)?\b|metamask|binance|"
-    r"withdraw\w*|deposit\w*|transfer\w*|перев[оеё]д\w*|вывод\w*", re.I)
+    # «Вывод отчёта» не кошелёк: вывод только денег или средств.
+    r"withdraw\w*|deposit\w*|transfer\w*|перев[оеё]д\w*|(?:для|на) вывод\w*|вывод\w* (?:средств|денег|крипт\w*|на )", re.I)
 # Хеш, транзакция, сеанс, ключ в той же части фразы перед значением: такой hex не кошелёк,
 # даже через слово («хэш транзакции перевода: 0x…»).
 NOT_ADDRESS = re.compile(
     r"(?<![^\W_])(?:tx|txn|txid|tx[ _-]?hash|transaction[ _-]?(?:id|hash)|hash\w*|\w*hash|sha-?\d*|md5|commit\w*|"
-    r"block\w*|nonce|signature|sig|session\w*|sess|sid|request(?:[ _-]?id)?|req(?:[ _-]?id)?|trace\w*|uuid|"
+    r"block(?:[ _-]?(?:hash|id|number|height|no))?|nonce|signature|sig|session\w*|sess|sid|request(?:[ _-]?id)?|req(?:[ _-]?id)?|trace\w*|uuid|"
     r"digest|checksum|key|otp|ключ\w*|хеш\w*|хэш\w*|сесси\w*|(?:id|номер) запроса|подпис\w*|"
     r"код\w* подтвержд\w*)(?![^\W_])", re.I)
 # Секрет в той же части фразы, даже не вплотную: «The API key I am requesting is …».
 SECRET_NEAR = re.compile(
-    r"api[ _-]?key|access[ _-]?key|secret|token|password|passwd|private[ _-]?key|seed|mnemonic|"
-    r"парол\w*|токен\w*|секрет\w*|(?:api|приватн\w*|секретн\w*|закрыт\w*)[ -]?ключ\w*|ключ\w* (?:api|доступа)", re.I)
+    r"api[ _-]?key|access[ _-]?key|secret|token|bearer|password|passwd|pwd|private[ _-]?key|seed|mnemonic|"
+    r"парол\w*|токен(?:а|у|ом|е)?(?!\w)|секрет\w*|(?:api|приватн\w*|секретн\w*|закрыт\w*)[ -]?ключ\w*|ключ\w* (?:api|доступа)", re.I)
 
 
 def b58check(value: str) -> str | None:
@@ -183,20 +188,48 @@ def _header_cell(text, start, end, line_start, line_end):
     return None
 
 
-def _shape_allowed(text, start, end):
-    """Форма без суммы: нужна подсказка, а подпись хеша, сеанса или ключа перед значением её снимает."""
+_SENTENCE_LEFT = r"[;|\t]|(?<=[^\W\d_]{2}[.!?])\s"
+_SENTENCE_RIGHT = r"[;|\t]|(?<=[^\W\d_]{2})[.!?](?:\s|$)"
+
+
+def _field(text, start, end):
+    """Собственное поле значения: часть строки до ближайших «;», «|», табуляции или конца предложения.
+
+    Если слева в строке пусто, подписью считается конец предыдущей строки с двоеточием
+    («Wallet Address:\\n<адрес>»). Возвращает (текст слева, текст справа, шапку столбца или None).
+    """
     a, b = _line(text, start, end)
     cell = _header_cell(text, start, end, a, b)
-    near = re.split(r"[,;|\t]|\.\s", text[max(a, start - 48):start])[-1]
+    # Конец предложения — после слова из двух букв и больше: инициалы «Anna P.» фразу не делят.
+    left = re.split(_SENTENCE_LEFT, text[a:start])[-1]
+    right = re.split(_SENTENCE_RIGHT, text[end:b])[0]
+    if not left.strip() and a > 0:
+        prev = text[text.rfind("\n", 0, a - 1) + 1:a - 1]
+        if prev.rstrip().endswith(":"):
+            left = re.split(_SENTENCE_LEFT, prev)[-1] + " "
+    return left, right, cell
+
+
+def _secret_field(text, start, end):
+    """Подпись пароля, токена или ключа в поле значения: роль не кошелёк, даже при верной сумме."""
+    left, _, cell = _field(text, start, end)
+    near = left[-48:]
+    return bool(SECRET_NEAR.search(near) or (cell is not None and SECRET_NEAR.search(cell)))
+
+
+def _shape_allowed(text, start, end):
+    """Форма без суммы: нужна подсказка в собственном поле, подпись хеша, сеанса или ключа её снимает."""
+    left, right, cell = _field(text, start, end)
+    near = left[-48:]
     if cell is not None:
         if NOT_ADDRESS.search(cell) or SECRET_NEAR.search(cell):
             return False
-        if HINT.search(cell):
-            return True
+        # Шапка столбца решает: соседние столбцы той же строки подсказкой не служат.
+        return bool(HINT.search(cell))
     # Подписи номеров заказа, версии, кода подтверждения снимают и обычные правила (core.OTHER, SERVICE).
     if NOT_ADDRESS.search(near) or SECRET_NEAR.search(near) or OTHER.search(near) or SERVICE.search(near):
         return False
-    return bool(HINT.search(text[a:start]) or HINT.search(text[end:b]))
+    return bool(HINT.search(left) or HINT.search(right))
 
 
 def _mixed_letters(value):
@@ -208,24 +241,22 @@ def find(text: str) -> list[Span]:
     out = []
     for m in BASE58_FORM.finditer(text):
         value = m[0]
-        if b58check(value):
+        if b58check(value) and not _secret_field(text, m.start(), m.end()):
             out.append(Span(m.start(), m.end(), "ЭСП", .97, CHECKED))
         # Без суммы: смешанный регистр и цифры, как у настоящего адреса, иначе это hex или слово.
         elif len(value) >= 26 and _mixed_letters(value) and _shape_allowed(text, m.start(), m.end()):
             out.append(Span(m.start(), m.end(), "ЭСП", .9, SHAPED))
     for m in BECH_FORM.finditer(text):
-        if bech32_address(m[0]):
+        if bech32_address(m[0]) and not _secret_field(text, m.start(), m.end()):
             out.append(Span(m.start(), m.end(), "ЭСП", .97, CHECKED))
         elif m[0] == m[0].lower() and len(m[0]) >= 26 and _shape_allowed(text, m.start(), m.end()):
             out.append(Span(m.start(), m.end(), "ЭСП", .9, SHAPED))
     for m in ETH_FORM.finditer(text):
         digits = m[0][2:]
-        if digits != digits.lower() and digits != digits.upper() and eip55(digits):
+        if (digits != digits.lower() and digits != digits.upper() and eip55(digits)
+                and not _secret_field(text, m.start(), m.end())):
             out.append(Span(m.start(), m.end(), "ЭСП", .97, CHECKED))
         elif _shape_allowed(text, m.start(), m.end()):
             out.append(Span(m.start(), m.end(), "ЭСП", .9, SHAPED))
     return sorted(out, key=lambda s: s.start)
 
-
-def is_crypto(span: Span) -> bool:
-    return span.type == "ЭСП" and span.source in (CHECKED, SHAPED)

@@ -73,18 +73,23 @@ class RuleDetector:
         return with_wallets(matches)
 
 
-# Типы, которые прежние правила ставили на криптоадрес по форме строки.
+# Слабые находки правил по одной форме строки, которые проверенный криптоадрес может заменить.
 WALLET_RIVALS = {"ТОКЕН", "ПАРОЛЬ", "ЛОГИН", "ЭСП", "VIN"}
 
 
 def with_wallets(matches):
-    """Криптоадрес занимает место пересекающейся находки токена, пароля или логина."""
+    """Криптоадрес занимает только свободное место.
+
+    Подписанные (label) и проверенные (check) находки других правил сохраняются. Адрес с верной
+    суммой заменяет лишь находку токена, пароля или логина, взятую по одной форме строки.
+    """
     found = matches.result()
     wallets = [s for s in crypto.find(matches.text)
                if not (matches.excluded[s.start] and matches.excluded[s.end-1])]
     if not wallets:
         return found
-    kept = [s for s in found if not (s.type in WALLET_RIVALS
-                                     and any(s.start < w.end and w.start < s.end for w in wallets))]
+    checked = [w for w in wallets if w.source == crypto.CHECKED]
+    kept = [s for s in found if not (s.type in WALLET_RIVALS and s.source == "format"
+                                     and any(s.start < w.end and w.start < s.end for w in checked))]
     free = [w for w in wallets if not any(w.start < s.end and s.start < w.end for s in kept)]
     return sorted(kept + free, key=lambda s: s.start)

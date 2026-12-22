@@ -11,7 +11,6 @@ from typing import Iterable, Sequence
 from pii.contracts import Box, Detector, Page, ResourceLoadError, Span
 from pii.role_filters import prefer_licence
 from pii.rules.cells import candidates
-from pii.rules.crypto import is_crypto
 from pii.rules.scope import contextualize, extend_address, without_captions
 
 
@@ -53,7 +52,6 @@ def resolve(spans: Iterable[Span]) -> list[Span]:
     """
     unique = sorted(set(spans), key=lambda s: (s.end, s.start, s.type, s.source, s.confidence))
     unique = prefer_licence(unique)
-    unique = prefer_wallet(unique)
     outer = [s for s in unique if s.type in CONTAINERS]
     while True:
         visible = [s for s in unique if not any(_inside(s, o) for o in outer)]
@@ -64,15 +62,6 @@ def resolve(spans: Iterable[Span]) -> list[Span]:
         if not lost:
             return chosen
         outer = [o for o in outer if o not in lost]
-
-
-def prefer_wallet(spans: list[Span]) -> list[Span]:
-    """Криптоадрес правила (ЭСП) вытесняет пересекающиеся ТОКЕН и ПАРОЛЬ любого источника."""
-    wallets = [s for s in spans if is_crypto(s)]
-    if not wallets:
-        return spans
-    return [s for s in spans if s.type not in {"ТОКЕН", "ПАРОЛЬ"}
-            or not any(s.start < w.end and w.start < s.end for w in wallets)]
 
 
 def _best_set(items: Sequence[Span]) -> list[Span]:

@@ -158,22 +158,90 @@ class Detection(unittest.TestCase):
         self.assertEqual(sorted(s.type for s in spans), ["ЭСП", "ЭСП"])
 
 
-class Resolution(unittest.TestCase):
-    def test_rule_detector_replaces_token(self):
-        text = f"api token for wallet {BTC}"
-        spans = RuleDetector().detect(text)
-        self.assertIn(Span(text.index(BTC), len(text), "ЭСП", .97, CHECKED), spans)
-        self.assertFalse([s for s in spans if s.type in {"ТОКЕН", "ПАРОЛЬ"}])
+# Примеры критика: B — BTC с верной суммой, H — форма ETH без суммы.
+B = "1LFZchdubioquSR2QbFsrrwhrtQyAFWP7P"
+H = "0xabcdef12abcdef12abcdef12abcdef12abcdef12"
 
-    def test_wallet_displaces_model_token_and_password(self):
+
+def typed(text):
+    return [(s.type, text[s.start:s.end]) for s in RuleDetector().detect(text)]
+
+
+class SignedRivals(unittest.TestCase):
+    """Подписанные находки других типов криптоадрес не вытесняет: сумма подтверждает форму, не роль."""
+
+    def test_signed_secrets_kept_whole(self):
+        cases = [
+            (f"Password: {B}", "ПАРОЛЬ", B),
+            (f"Пароль: {B}!z9", "ПАРОЛЬ", B + "!z9"),
+            (f"Bearer {H} for transfer", "ТОКЕН", H),
+            (f"Перевод | pwd={H}", "ПАРОЛЬ", H),
+            (f"Login,Action\n{H},Transfer", "ЛОГИН", H),
+            (f"API key:\n{H}    Wallet", "ТОКЕН", H),
+            ("Пароль:\n1LFZchdubioquSR2QbFsrrwhrtQ yAFWP7P    Перевод", "ПАРОЛЬ", "1LFZchdubioquSR2QbFsrrwhrtQ"),
+        ]
+        for text, kind, value in cases:
+            with self.subTest(text=text[:20]):
+                self.assertEqual(typed(text), [(kind, value)])
+
+    def test_role_check_without_other_rules(self):
+        # Сам поиск адресов не берёт значение под подписью секрета даже с верной суммой.
+        for text in (f"Password: {B}", f"Bearer {H} for transfer", f"Перевод | pwd={H}",
+                     f"API key:\n{H}    Wallet", f"Login,Action\n{H},Transfer"):
+            with self.subTest(text=text[:20]):
+                self.assertEqual(find(text), [])
+
+    def test_hint_only_in_own_field(self):
+        # Подсказка в соседнем поле той же строки не считается.
+        self.assertEqual(esp(f"Перевод выполнен; {H}"), [])
+        self.assertEqual(esp(f"Transfer | ref | {H}"), [])
+        self.assertEqual(esp(f"Перевод выполнен. Номер {H}"), [])
+        self.assertEqual(esp(f"Перевод на {H}; статус ok"), [(H, SHAPED)])
+
+    def test_critic_regex_cases(self):
+        self.assertEqual(esp(f"Вывод отчёта: {H}"), [])
+        self.assertEqual(esp(f"Вывод средств: {H}"), [(H, SHAPED)])
+        self.assertEqual(esp(f"Мой адрес для вывода: {H}"), [(H, SHAPED)])
+        # Инициалы не конец предложения: подсказка слева остаётся в поле.
+        self.assertEqual(esp(f"TRANSFER Anna P. -> {H} OK"), [(H, SHAPED)])
+        self.assertEqual(esp(f"Blockchain wallet address: {H}"), [(H, SHAPED)])
+        self.assertEqual(esp(f"Перевод токенов USDT на кошелёк {H}"), [(H, SHAPED)])
+        self.assertEqual(esp(f"Кошелёк–{B}"), [(B, CHECKED)])
+        self.assertEqual(esp(f"Wallet Address:\n{H}"), [(H, SHAPED)])
+        upper = H.upper()
+        self.assertEqual(esp(f"Wallet: {upper}"), [(upper, SHAPED)])
+        self.assertEqual(esp(f"Ссылка:\n{upper}"), [])
+
+    def test_weak_rule_token_replaced(self):
+        # Токен правил только по форме (без подписи) уступает адресу с верной суммой.
+        from pii.rules import Matches, with_wallets
+        text = f"отправлено {BTC} вчера"
+        m = Matches(text)
+        a = text.index(BTC)
+        m.add("ТОКЕН", (a, a + len(BTC)), 2)
+        self.assertEqual([(s.type, s.source) for s in with_wallets(m)], [("ЭСП", CHECKED)])
+        m = Matches(text)
+        m.add("ТОКЕН", (a, a + len(BTC)), 4)
+        self.assertEqual([(s.type, s.source) for s in with_wallets(m)], [("ТОКЕН", "label")])
+
+
+class Resolution(unittest.TestCase):
+    """Сведение по штатным весам: проверенный адрес 3,97, форма 2,90, модель до 2,00, подпись 4,99."""
+
+    def test_wallet_beats_model_guess(self):
         a = 10
         wallet = Span(a, a + len(BTC), "ЭСП", .97, CHECKED)
+        shaped = Span(a, a + len(BTC), "ЭСП", .9, SHAPED)
         token = Span(a, a + len(BTC) + 1, "ТОКЕН", .99, "model:fastino")
-        password = Span(a, a + len(BTC), "ПАРОЛЬ", .99, "label")
         self.assertEqual(resolve([wallet, token]), [wallet])
-        self.assertEqual(resolve([wallet, password]), [wallet])
-        # Без криптоадреса токен остаётся.
+        self.assertEqual(resolve([shaped, token]), [shaped])
         self.assertEqual(resolve([token]), [token])
+
+    def test_signed_password_beats_wallet(self):
+        a = 10
+        wallet = Span(a, a + len(BTC), "ЭСП", .97, CHECKED)
+        password = Span(a, a + len(BTC) + 3, "ПАРОЛЬ", .99, "label")
+        self.assertEqual(resolve([wallet, password]), [password])
 
     def test_url_keeps_container(self):
         wallet = Span(29, 71, "ЭСП", .97, CHECKED)
