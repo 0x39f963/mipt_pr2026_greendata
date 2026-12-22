@@ -163,6 +163,14 @@ class RoleTest(unittest.TestCase):
         rows = [f"card ****{c} {d} Shop 10,00" for c, d in zip(("1111", "2222", "1111", "2222"), ("03-21", "03-22", "03-23", "03-24"))]
         self.series("\n".join(rows), ["03-21", "03-22", "03-23", "03-24"], False)
 
+    def test_expiry_at_line_start(self):
+        # Предыдущая строка кончается цифрой: срок в начале следующей строки не кусок даты.
+        for text, value in [("Номер карты: 4000001234567899\n05/29", "05/29"), ("Клиент 12\n05/29", "05/29"),
+                            ("Карта ****1234\n  08/27", "08/27")]:
+            self.expiry(text, value, True)
+        for text, value in [("Дата 14\n05/2029", "05/2029"), ("Срок 14/05/2029", "05/2029")]:
+            self.expiry(text, value, text.startswith("Дата"))
+
     def test_expiry_after_merge(self):
         text = "Срок карты 02.29. Card purchase **** 1234 04/29"
         kind = "КАРТА_СРОК"
