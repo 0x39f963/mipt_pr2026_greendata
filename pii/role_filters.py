@@ -91,7 +91,7 @@ def _expiry_kept(text, span, cards, used) -> bool:
     form = _YEAR_FORM.fullmatch(value.strip())
     if (form and _MONTH_DAY.fullmatch(value.strip()) and not before and not _card_year(form[2])
             and (_OPERATION.search(line) or _PURCHASE.search(line)) and not _CODE_NEAR.search(line)
-            and not _TERM_CAPTION.search(left.translate(_SPACES)) and not (start and _header_above(text, start))):
+            and not _has_term(left) and not (start and _header_above(text, start))):
         return False
     if before:
         # В строке выписки сроком может быть только первая дата после номера.
@@ -115,7 +115,22 @@ _CARD_TAIL = re.compile(
 def _header_above(text, start) -> bool:
     """Строкой выше в пределах 12 строк есть шапка столбца срока без самой даты."""
     lines = text[max(0, start - 3000):start].translate(_SPACES).split("\n")[-13:-1]
-    return any(_EXPIRY_HEADER.search(line) and not _ANY_DATE.search(line) for line in lines)
+    # Дата проверяется в своей ячейке: «Остаток на 01.12.2026» в соседнем столбце шапку не отменяет.
+    return any(
+        _EXPIRY_HEADER.search(cell) and not _ANY_DATE.search(cell)
+        for line in lines
+        for cell in re.split(r"[|\t;]", line)
+    )
+
+
+def _has_term(left):
+    """Подпись срока: та же, что у финансовых правил (кавычки, типографские знаки, «срок у неё»), или своя."""
+    # Импорт внутри функции: pii.rules.core сам импортирует этот модуль.
+    from .rules.core import NORMALIZE
+    from .rules.finance import EXPIRY
+
+    norm = left.translate(NORMALIZE)
+    return EXPIRY.search(norm) or _TERM_CAPTION.search(norm)
 
 
 # Месяц и день операции; год из четырёх цифр и «ММ/ГГ» серией не снимаются.
@@ -157,7 +172,7 @@ def _date_series(text, spans, cards) -> set:
             end = end if end >= 0 else len(text)
             below = text.find("\n", end + 1) if end < len(text) else end
             left = text[max(0, span.start - 70):span.start]
-            if _EXPIRY_CUE.search(left) or _TERM_CAPTION.search(left.translate(_SPACES)) or (start and _header_above(text, start)):
+            if _EXPIRY_CUE.search(left) or _has_term(left) or (start and _header_above(text, start)):
                 break
             starts.add(start)
             columns.add(span.start - start)

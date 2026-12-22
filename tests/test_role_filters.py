@@ -1,4 +1,5 @@
 """Синтетические примеры без весов и входных данных."""
+import re
 import unittest
 from unittest.mock import Mock, patch
 
@@ -202,18 +203,26 @@ class RoleTest(unittest.TestCase):
                      "Держатель | Действует до\nА | 05/17\nБ | 08/18\nВ | 01/19",
                      "Выписка\nCard number | Good through\nА | 05-27\nБ | 06-28\nВ | 07-29",
                      "Держатель | Действует до | Остаток\nА | 05-27 | 10,00\nБ | 06-28 | 20,00\nВ | 07-29 | 30,00",
-                     "Срок действия | 05/19", "Срок действия\n  05/19", "VALID THROUGH: 05/19", "Карта\nGOOD THRU: 11/18"):
+                     "Срок действия | 05/19", "Срок действия\n  05/19", "VALID THROUGH: 05/19", "Карта\nGOOD THRU: 11/18",
+                     "Карта\nПокупка | Срок действия: «05-19»", "Покупка | Срок действия\u2011 05-19",
+                     "Покупка | Действует до\u2212 05-19", 'Purchase | VALID THROUGH: "05-19"',
+                     'Покупка | GOOD\u00a0THRU:\u202f"05-19"', "Оплата отклонена. Срок у неё 05-19, покупка отменена.",
+                     'GOOD THRU: "05-27" | 100,00\nGOOD THRU: "06-28" | 100,00\nGOOD THRU: "07-29" | 100,00',
+                     "Держатель | Срок действия | Остаток на 01.12.2026\nА | 05-27 | 10,00\nБ | 06-28 | 20,00\nВ | 07-29 | 30,00",
+                     "Держатель | Good through | Остаток на 01.12.2026\nА | 05-27 | 10,00\nБ | 06-28 | 20,00\nВ | 07-29 | 30,00",
+                     "Держатель\tСрок действия\tОстаток на 01.12.2026\nА\t05-27\t10,00\nБ\t06-28\t20,00\nВ\t07-29\t30,00"):
             found = detector.detect(text)
             terms = [s for s in found if s.type == "КАРТА_СРОК"]
-            self.assertTrue(terms, text)
+            # Таблицы и серии — три кандидата, остальные — один.
+            self.assertEqual(len(terms), 3 if len(re.findall(r"\d\d[-/]\d\d(?![\d.])", text)) == 3 else 1, text)
             kept = filter_access(text, filter_expiry(text, filter_roles(text, found)))
             self.assertEqual([s in kept for s in terms], [True] * len(terms), text)
 
     def test_expiry_term_caption_is_fast(self):
         import time
-        text = "Срок" + "\t" * 40 + "X 05/19"
+        text = "Покупка Срок" + "\t" * 40 + "X 05-19"
         a = time.perf_counter()
-        self.expiry(text, "05/19", True)
+        self.expiry(text, "05-19", False)
         self.assertLess(time.perf_counter() - a, 0.05)
 
     def test_expiry_after_merge(self):
