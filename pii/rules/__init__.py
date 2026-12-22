@@ -4,7 +4,7 @@ import re
 
 from pii.contracts import Span
 
-from . import fields, finance, identity, layout, network, organizations, wrapped
+from . import crypto, fields, finance, identity, layout, network, organizations, wrapped
 from .core import ALLOW_EMAIL, ALLOW_PHONE, BLOCK_ALL, Matches, OTHER, SERVICE, SMS_KEY
 
 
@@ -70,4 +70,21 @@ class RuleDetector:
         # При равном весе явная колонка важнее случайного соседства в тексте.
         scan(matches)
         wrapped.detect(matches)
-        return matches.result()
+        return with_wallets(matches)
+
+
+# Типы, которые прежние правила ставили на криптоадрес по форме строки.
+WALLET_RIVALS = {"ТОКЕН", "ПАРОЛЬ", "ЛОГИН", "ЭСП", "VIN"}
+
+
+def with_wallets(matches):
+    """Криптоадрес занимает место пересекающейся находки токена, пароля или логина."""
+    found = matches.result()
+    wallets = [s for s in crypto.find(matches.text)
+               if not (matches.excluded[s.start] and matches.excluded[s.end-1])]
+    if not wallets:
+        return found
+    kept = [s for s in found if not (s.type in WALLET_RIVALS
+                                     and any(s.start < w.end and w.start < s.end for w in wallets))]
+    free = [w for w in wallets if not any(w.start < s.end and s.start < w.end for s in kept)]
+    return sorted(kept + free, key=lambda s: s.start)
