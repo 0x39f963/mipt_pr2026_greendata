@@ -1,0 +1,50 @@
+﻿id;тип;семейство;вымышленный_фрагмент;ожидание_и_границы;источник;ссылка;страница_или_раздел
+R01;КАРТА_PIN;pin_current;Карта банка. Текущий ПИН-код: 3816;[(30, 34)];СберБанк;https://www.sberbank.ru/ru/person/dist_services/smena_pin;В банкомате Сбера, шаг 1
+R02;КАРТА_PIN;pin_envelope;ПИН карты напечатан на вкладыше в конверте — 5942.;[(45, 49)];Банк «Санкт-Петербург»;https://cdn.bspb.ru/Rukovodstvo_po_rabote_s_kartami_platezhnyh_sistem_220623_f44935ece2.pdf#page=3;С. 3, раздел 1, выдача карты с ПИН-конвертом
+R03;КАРТА_PIN;pin_reset;"Смена ПИН-кода банковской карты
+Новая комбинация: 0638";[(50, 54)];ВТБ;https://www.vtb.ru/articles/debetovye-karty/kak-pomenyat-pin-kod-na-karte/;Раздел о смене PIN-кода в ВТБ Онлайн, пункт о четырёх цифрах
+R04;КАРТА_PIN;pin_after;7316 — новый ПИН-код моей банковской карты.;[(0, 4)];Т-Банк;https://www.tbank.ru/bank/help/debit-cards/tinkoff-black/protect-card/change-pin/;Как поменять ПИН-код банковской карты, настройки карты
+R05;КАРТА_PIN;pin_sticker;Банковская карта в виде платёжного стикера. ПИН стикера: 9263;[(57, 61)];Банк Синара;https://sinara.ru/chastnym-licam/karty/sticker;Установите ПИН-код, настройки платёжного стикера
+R06;КАРТА_PIN;pin_sim;PIN-код SIM-карты: 3816;[];Apple;https://support.apple.com/ru-ru/118228;Использование PIN-кода SIM-карты на iPhone или iPad, вводный абзац
+R07;КАРТА_PIN;pin_sms;Смена ПИН карты. Одноразовый код из СМС: 5942.;[];ОТП Банк;https://www.otpbank.ru/articles/rekvizity-bankovskoy-karty-kak-uznat-i-dlya-chego-oni-nuzhny/;Какие реквизиты нельзя передавать третьим лицам, пункты 2 и 3
+R08;КАРТА_PIN;pin_status;Ошибка 1086 — проверка ПИН-кода карты не пройдена.;[];Т-Банк;https://developer.tbank.ru/ecosystembundle/intro/errors/error-codes;Коды ошибок платежей, строка 1086
+R09;КАРТА_PAN;pan_role;Номер карты: 4111 1111 1111 1111;[(13, 32)];ЮKassa;https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing;Тестовые банковские карты → Проверка успешных сценариев → Visa без 3-D Secure
+R10;КАРТА_PAN;pan_role;Номер заявки: 4111 1111 1111 1111;[];ЩЛЗ;https://service.shlz.ru/view.php;Проверить статус заявки → Номер заявки. Подпись из формы, тестовое число из таблицы Visa ЮKassa
+R11;КАРТА_PAN;pan_role;Идентификатор обращения: 4111 1111 1111 1111;[];1С-Битрикс;https://dev.1c-bitrix.ru/user_help/service/support/ticket_list.php;Обращения → Список обращений → поле ID. Тестовое число из таблицы Visa ЮKassa
+R12;КАРТА_PAN;pan_carddata;"Форма оплаты — {""cardNumber"":""4242424242424242""}";[(30, 46)];CloudPayments;https://developers.cloudpayments.ru/;Описание объекта CardData → cardNumber и пример значения 4242…
+R13;КАРТА_PAN;pan_table;"Номер карты | Тип карты | 3-D Secure
+2200 0000 0000 0004 | Мир | Да";[(37, 56)];ЮKassa;https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing;Тестовые банковские карты → Проверка успешных сценариев → Mir с 3-D Secure
+R14;КАРТА_PAN;pan_line;"Карта Мир. Номер карты
+2200 0000 0000 0053";[(23, 42)];ChatForma;https://learn.chatforma.com/payments_in_bots;Оплаты в ботах, тестирование платежей, карта МИР
+R15;КАРТА_PAN;pan_after;2202202202202200 — номер карты Мир для проверки формы.;[(0, 16)];CloudPayments;https://developers.cloudpayments.ru/;Тестирование, строка МИР с 3-D Secure, недостаточно средств
+R16;КАРТА_PAN;pan_invoice;"{""InvoiceId"":""4111111111111111"",""Description"":""Оплата картой""}";[];CloudPayments;https://developers.cloudpayments.ru/;Параметр InvoiceId в таблице параметров платежей и раздел тестирования, Visa без 3-D Secure
+R17;ИНДЕКС;zip_first;"Почтовый адрес для обращений
+123456, г. Примерск, ул. Макетная, д. 17";[(29, 35)];Банк России;https://cbr.ru/contactBR/other_contacts/;Другие способы обращения, раздел «Почтовый адрес для письменных обращений»
+R18;ИНДЕКС;zip_after_country;Отдел доставки | Почтовый адрес: Россия, 123456, г. Примерск, 3-й Макетный проезд, д. 15;[(41, 47)];Норникель;https://ar2023.nornickel.ru/ru/additional-information/contacts.html;Годовой отчёт за 2023 год, «Контакты», строка «Служба корпоративного доверия»
+R19;ИНДЕКС;zip_separate_cells;Почтовый индекс 1 2 3 4 5 6   Регион (код) 77;[(16, 27)];ФНС России;https://www.nalog.gov.ru/html/sites/www.new.nalog.ru/docs/documents/Utilsbor20140623.pdf#page=2;PDF, страница 2, блок «Адрес места жительства», поля индекса и кода региона
+R20;ИНДЕКС;zip_on_demand;"Куда → По индексу
+123456
+До востребования";[(18, 24)];Почта России;https://info.pochta.ru/support/post-rules/sending-by-demand;«Как оформить посылку до востребования онлайн?», шаг 2, вкладка «По индексу»
+R21;ИНДЕКС;zip_json;"{""postal_code"": ""123456"", ""country"": ""Россия""}";[(17, 23)];DaData;https://dadata.ru/api/clean/address/;«API: стандартизация адресов», пример ответа, поле postal_code
+R22;ИНДЕКС;zip_xml;<postal_code>123456</postal_code>;[(13, 19)];Яндекс Карты;https://yandex.ru/blog/mapsapi/pochtovye-indeksy-v-otvete-geokodera;Клуб API Карт, «Почтовые индексы в ответе Геокодера», первый абзац
+R23;ИНДЕКС;zip_negative_passport;"{""документ"": ""Паспорт РФ"", ""series"": ""00 00"", ""number"": ""123456""}";[];DaData;https://dadata.ru/api/clean/passport/;«API: стандартизация паспортов», пример ответа и описание полей series и number
+R24;ИНДЕКС;zip_negative_auth;"Код проверки для входа
+123456";[];Apple;https://support.apple.com/ru-ru/102606;«Получение кода проверки и вход в систему с использованием двухфакторной аутентификации», вводный абзац
+R25;ГЕОЛОКАЦИЯ;decimal;Место встречи 54.321456, 36.123789;[(14, 34)];OpenStreetMap Wiki;https://wiki.openstreetmap.org/wiki/Precision_of_coordinates;Precision of coordinates, связь разрядности и точности
+R26;ГЕОЛОКАЦИЯ;direction;Сбор у точки S54.321456, W36.123789;[(13, 35)];Яндекс Карты;https://yandex.ru/support/maps/ru/concept/object-search;Поиск на карте, ввод координат
+R27;ГЕОЛОКАЦИЯ;direction;Сбор у точки 54.321456S, 36.123789W;[(13, 35)];Яндекс Карты;https://yandex.ru/support/maps/ru/concept/object-search;Поиск на карте, ввод координат
+R28;ГЕОЛОКАЦИЯ;ddm;Координаты стоянки 54 19.2874, 36 07.4273;[(19, 41)];Google Карты;https://support.google.com/maps/answer/18539?co=GENIE.Platform%3DDesktop&hl=ru-Ru;Как найти местоположение на карте по координатам, примеры форматов
+R29;ГЕОЛОКАЦИЯ;dms;Пункт сбора 54°19′17.2″N 36°07′25.6″E;[(12, 37)];Esri;https://pro.arcgis.com/ru/pro-app/3.3/tool-reference/data-management/supported-notation-formats.htm;Форматы, использующие градусы, подраздел DMS
+R30;ГЕОЛОКАЦИЯ;dms;Пункт сбора 54°69′17.2″N 36°07′25.6″E;[];Esri;https://pro.arcgis.com/ru/pro-app/3.3/tool-reference/data-management/supported-notation-formats.htm;Форматы, использующие градусы, подраздел DMS
+R31;ГЕОЛОКАЦИЯ;geo_uri;Открыть на карте geo:54.32145,36.12378;[(21, 38)];IETF;https://www.rfc-editor.org/rfc/rfc5870.html#section-3.4.2;RFC 5870, п. 3.4.2, диапазоны координат WGS-84
+R32;ГЕОЛОКАЦИЯ;geo_uri;Открыть на карте geo:94.32145,36.12378;[];IETF;https://www.rfc-editor.org/rfc/rfc5870.html#section-3.4.2;RFC 5870, п. 3.4.2, диапазоны координат WGS-84
+R33;КАРТА_CVV;cvv_saved;Сохранённая карта. CVC: 067;[(24, 27)];ЮKassa;https://yookassa.ru/docs/support/payments/instructions/cards;Как платить, шаг 2, ранее использованная карта
+R34;КАРТА_CVV;cvv_last4;"Карта «Мир». Последние цифры номера и код безопасности
+7381 264";[(60, 63)];Газпромбанк;https://www.gazprombank.ru/pro-finance/safety/dlya-chego-cvv-cvc/;Где находятся CVC2 и CVV2, абзац о последних цифрах номера
+R35;КАРТА_CVV;cvv_ppk;Карта «Мир», ППК: 835;[(18, 21)];Газпромбанк;https://www.gazprombank.ru/pro-finance/safety/dlya-chego-cvv-cvc/;В чем разница между CVC и CVV, абзац о «Мир»
+R36;КАРТА_CVV;cvv_cvp2;"Платёжная система | CVP2
+Мир | 597";[(31, 34)];Ренессанс Банк;https://rencredit.ru/blog/cards/cvv-cvc-cvp-kody-na-karte/;Что такое CVV, CVC и CVP простыми словами, строка CVP2 / CVP
+R37;КАРТА_CVV;cvv_api;"Тестовая карта: {""type"":""bank_card"",""card"":{""csc"":""439""}}";[(51, 54)];ЮKassa;https://yookassa.ru/developers/payment-acceptance/integration-scenarios/manual-integration/bank-card;Банковская карта, пример объекта payment_method_data.card, ключ csc
+R38;КАРТА_CVV;cvv_reverse;Три цифры на обороте банковской карты — 652.;[(40, 43)];ОТП Банк;https://www.otpbank.ru/articles/rekvizity-bankovskoy-karty-kak-uznat-i-dlya-chego-oni-nuzhny/;Какие реквизиты нельзя передавать третьим лицам, пункт 1
+R39;КАРТА_CVV;cvv_confirm;Оплата картой без CVC. Код подтверждения из СМС: 3825.;[];Ренессанс Банк;https://rencredit.ru/blog/cards/cvv-cvc-cvp-kody-na-karte/;Что видит покупатель на платежной странице, дополнительное подтверждение
+R40;КАРТА_CVV;cvv_status;Статус 239 | Некорректная длина поля CVV.;[];Т-Банк;https://developer.tbank.ru/ecosystembundle/intro/errors/error-codes;Коды ошибок платежей, строка 239 о размере поля CVV
